@@ -646,10 +646,10 @@ fn list_tzap_with_optional_password_includes_precise_portable_metadata() {
 #[cfg(unix)]
 #[test]
 #[allow(clippy::too_many_lines)]
-fn fast_extract_restores_portable_mode_and_precise_mtime() {
+fn extract_restores_portable_mode_and_precise_mtime() {
     use std::os::unix::fs::MetadataExt;
 
-    let temp = TestDir::new("tzap_fast_extract_restores_metadata");
+    let temp = TestDir::new("tzap_extract_restores_metadata");
     let source = temp.path("payload.txt");
     let archive = temp.path("public.tzap");
     fs::write(&source, b"payload").unwrap();
@@ -696,7 +696,6 @@ fn fast_extract_restores_portable_mode_and_precise_mtime() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: Some(&mut extract_context),
-            fast: true,
         },
         &archive,
         temp.path("out"),
@@ -719,7 +718,6 @@ fn fast_extract_restores_portable_mode_and_precise_mtime() {
             restore_options: TzapRestoreOptions { policy: TzapRestorePolicy::Content, allow_degraded: false, ..Default::default() },
             overwrite_resolver: None,
             context: Some(&mut content_context),
-            fast: true,
         },
         &archive,
         temp.path("content-out"),
@@ -745,7 +743,6 @@ fn fast_extract_restores_portable_mode_and_precise_mtime() {
                 },
                 overwrite_resolver: None,
                 context: Some(&mut system_context),
-                fast: true,
             },
             &archive,
             temp.path("system-out"),
@@ -761,10 +758,10 @@ fn fast_extract_restores_portable_mode_and_precise_mtime() {
 
 #[cfg(unix)]
 #[test]
-fn fast_extract_restores_directory_metadata_after_children() {
+fn extract_restores_directory_metadata_after_children() {
     use std::os::unix::fs::{MetadataExt, symlink};
 
-    let temp = TestDir::new("tzap_fast_extract_restores_directory_metadata");
+    let temp = TestDir::new("tzap_extract_restores_directory_metadata");
     let source_dir = temp.path("payload");
     let source_file = temp.path("payload/file.txt");
     let source_link = temp.path("payload/link.txt");
@@ -831,7 +828,6 @@ fn fast_extract_restores_directory_metadata_after_children() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: Some(&mut extract_context),
-            fast: true,
         },
         &archive,
         temp.path("out"),
@@ -932,7 +928,6 @@ fn create_tzap_with_recipient_certificate_opens_with_private_key() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: None,
-            fast: false,
         },
         &archive,
         &out,
@@ -949,7 +944,6 @@ fn create_tzap_with_recipient_certificate_opens_with_private_key() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: None,
-            fast: false,
         },
         &archive,
         &out_from_secure_store,
@@ -2041,7 +2035,6 @@ fn preserves_windows_file_directory_and_symlink_metadata_through_core() {
                 },
                 overwrite_resolver: None,
                 context: None,
-                fast: false,
             },
             &archive,
             &destination,
@@ -2330,7 +2323,6 @@ fn preserves_all_metadata_in_tzap_round_trip() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: None,
-            fast: false,
         },
         &archive,
         &portable_destination,
@@ -2373,7 +2365,6 @@ fn preserves_all_metadata_in_tzap_round_trip() {
                 restore_options: TzapRestoreOptions { policy: TzapRestorePolicy::SameOs, allow_degraded: false, allow_absolute_symlinks: false },
                 overwrite_resolver: None,
                 context: None,
-                fast: false,
             },
             &archive,
             &native_destination,
@@ -2411,7 +2402,6 @@ fn preserves_all_metadata_in_tzap_round_trip() {
                     restore_options: TzapRestoreOptions { policy: TzapRestorePolicy::System, allow_degraded: false, allow_absolute_symlinks: false },
                     overwrite_resolver: None,
                     context: None,
-                    fast: false,
                 },
                 &archive,
                 &system_destination,
@@ -2452,7 +2442,6 @@ fn preserves_all_metadata_in_tzap_round_trip() {
                     },
                     overwrite_resolver: None,
                     context: None,
-                    fast: false,
                 },
                 &archive,
                 &destination,

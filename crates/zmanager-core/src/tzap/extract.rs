@@ -1,6 +1,6 @@
 //! TZAP extraction: the public extraction surface, the single
-//! [`TzapExtractionState`] state machine shared by the fast and restore-based
-//! paths, and the streaming and deferred-metadata helpers they use.
+//! [`TzapExtractionState`] state machine, the core-restore executor, and the
+//! streaming and deferred-metadata helpers they use.
 
 use super::TzapError;
 use crate::atomic_file::AtomicOutputFile;
@@ -152,15 +152,10 @@ pub struct TzapExtractRequest<'a, 'context> {
     pub policy: ExtractionPolicy,
     /// Metadata restoration options.
     pub restore_options: TzapRestoreOptions,
-    /// Overwrite resolver for `OverwritePolicy::Ask` conflicts. The fast
-    /// extraction path does not support a resolver; passing one with
-    /// `fast: true` is a programming error (asserted in debug builds).
+    /// Overwrite resolver for `OverwritePolicy::Ask` conflicts.
     pub overwrite_resolver: Option<&'a mut dyn OverwriteResolver>,
     /// Job context for cancellation and progress reporting.
     pub context: Option<&'a mut JobContext<'context>>,
-    /// Forces the fast single-pass state-machine extraction path instead of
-    /// the restore-based path with automatic path selection.
-    pub fast: bool,
 }
 
 /// Extracts a `.tzap` archive to a destination directory.
@@ -170,8 +165,8 @@ pub struct TzapExtractRequest<'a, 'context> {
 /// Returns [`TzapError`] when the archive cannot be opened, an entry is unsafe,
 /// requested metadata cannot be restored, or filesystem writes fail.
 pub fn extract_tzap(request: TzapExtractRequest<'_, '_>, archive: impl AsRef<Path>, destination: impl AsRef<Path>) -> Result<TzapExtractReport, TzapError> {
-    let TzapExtractRequest { key, policy, restore_options, overwrite_resolver, context, fast } = request;
-    extract_tzap_parts(key, policy, restore_options, overwrite_resolver, context, fast, archive, destination)
+    let TzapExtractRequest { key, policy, restore_options, overwrite_resolver, context } = request;
+    extract_tzap_parts(key, policy, restore_options, overwrite_resolver, context, archive, destination)
 }
 
 /// Extracts TZAP with a separately borrowed job context.
@@ -185,9 +180,9 @@ pub(crate) fn extract_tzap_with_context(
     archive: impl AsRef<Path>,
     destination: impl AsRef<Path>,
 ) -> Result<TzapExtractReport, TzapError> {
-    let TzapExtractRequest { key, policy, restore_options, overwrite_resolver, context: request_context, fast } = request;
+    let TzapExtractRequest { key, policy, restore_options, overwrite_resolver, context: request_context } = request;
     debug_assert!(request_context.is_none(), "separate TZAP context must not be duplicated in the request");
-    extract_tzap_parts(key, policy, restore_options, overwrite_resolver, context, fast, archive, destination)
+    extract_tzap_parts(key, policy, restore_options, overwrite_resolver, context, archive, destination)
 }
 
 #[allow(clippy::elidable_lifetime_names, clippy::too_many_arguments)]
@@ -197,14 +192,9 @@ fn extract_tzap_parts<'key, 'resolver, 'ctx_ref, 'context>(
     restore_options: TzapRestoreOptions,
     overwrite_resolver: Option<&'resolver mut dyn OverwriteResolver>,
     context: Option<&'ctx_ref mut JobContext<'context>>,
-    fast: bool,
     archive: impl AsRef<Path>,
     destination: impl AsRef<Path>,
 ) -> Result<TzapExtractReport, TzapError> {
-    if fast {
-        debug_assert!(overwrite_resolver.is_none(), "fast extraction does not support an overwrite resolver");
-        return extract_tzap_fast_inner(archive, destination, policy, key, restore_options, context);
-    }
     let (password, recipient_private_key, key_bytes_list) = key_components(key);
     extract_tzap_inner(
         archive,
@@ -213,40 +203,6 @@ fn extract_tzap_parts<'key, 'resolver, 'ctx_ref, 'context>(
         overwrite_resolver,
         context,
     )
-}
-
-/// Fast extraction with authenticated v45 metadata: regular-file payloads
-/// remain streamed, while portable mode and modification time metadata are
-/// restored after the payload is authenticated; unsupported special entries
-/// are skipped with warnings.
-fn extract_tzap_fast_inner(
-    archive: impl AsRef<Path>,
-    destination: impl AsRef<Path>,
-    policy: ExtractionPolicy,
-    key: TzapExtractKeySource<'_>,
-    restore_options: TzapRestoreOptions,
-    context: Option<&mut JobContext<'_>>,
-) -> Result<TzapExtractReport, TzapError> {
-    let destination = destination.as_ref();
-    let (password, recipient_private_key, key_bytes_list) = key_components(key);
-    let opened = open_tzap_archive_with_key_options_multi(archive, password, recipient_private_key, key_bytes_list.as_deref())?;
-    let entries = opened.list_files()?;
-    opened.plan_metadata_restore(restore_options.core_options(false))?;
-    if matches!(restore_options.policy, TzapRestorePolicy::SameOs | TzapRestorePolicy::System)
-        && !restore_options.allow_degraded
-        && entries.iter().any(|entry| entry.kind != TarEntryKind::Regular)
-    {
-        return Err(TzapError::Format(FormatError::ReaderUnsupported(
-            "strict native metadata restore for non-regular entries is not supported by zmanager fast extraction; explicitly allow degraded restore",
-        )));
-    }
-    let destination_root = crate::safety::prepare_destination_root(destination).map_err(|source| TzapError::Io { path: destination.to_path_buf(), source })?;
-    let planner = ExtractionSafetyPlanner::new(&destination_root, policy);
-    // The fast path shares the single `TzapExtractionState` machine with the
-    // restore-based path; `Some(context)` drives job event emission.
-    let mut state = TzapExtractionState::new(&opened, planner, restore_options);
-    state.extract_entries(&entries, context)?;
-    state.finish()
 }
 
 /// Archive-opening primitives resolved from a [`TzapExtractKeySource`]:

@@ -191,7 +191,6 @@ fn tzap_covers_every_manifest_entry_type() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: None,
-            fast: false,
         },
         &archive,
         &full_output,

@@ -74,6 +74,8 @@ pub enum OverwritePolicy {
     Replace,
     /// Write conflicting entries to deterministic renamed paths.
     Rename,
+    /// Skip conflicting entries and continue extraction.
+    Skip,
     /// Ask a caller-provided resolver for each conflicting destination path.
     Ask,
 }
@@ -566,6 +568,12 @@ impl<'a> ExtractionSafetyPlanner<'a> {
                         return Ok(PlannedWrite { normalized_archive_path, destination_path, link_target_path, replace_existing: false }.into());
                     }
                     destination_path = self.rename_candidate_or_error(entry, destination_path)?;
+                }
+                OverwritePolicy::Skip => {
+                    if matches!(entry.kind, ExtractionEntryKind::Directory) && destination_is_directory {
+                        return Ok(PlannedWrite { normalized_archive_path, destination_path, link_target_path, replace_existing: false }.into());
+                    }
+                    return Ok(PlannedDestination::Skip { normalized_archive_path, reason: "skipped by overwrite policy".to_owned() });
                 }
                 OverwritePolicy::Ask => {
                     if matches!(entry.kind, ExtractionEntryKind::Directory) && destination_is_directory {
@@ -1458,6 +1466,19 @@ mod tests {
         let decision = planner.validate_entry(&file_entry("file.txt")).unwrap();
 
         assert!(matches!(decision, ExtractionDecision::Write { .. }));
+    }
+
+    #[test]
+    fn skip_overwrite_policy_preserves_existing_destination() {
+        let temp = TestDir::new("skip_overwrite_policy_preserves_existing_destination");
+        temp.write_file("out/file.txt", b"existing");
+        let policy = ExtractionPolicy { overwrite: OverwritePolicy::Skip, ..ExtractionPolicy::default() };
+        let mut planner = ExtractionSafetyPlanner::new(temp.path("out"), policy);
+
+        let decision = planner.validate_entry(&file_entry("file.txt")).unwrap();
+
+        assert!(matches!(decision, ExtractionDecision::Skip { .. }));
+        assert_eq!(std::fs::read(temp.path("out/file.txt")).unwrap(), b"existing");
     }
 
     #[test]

@@ -218,7 +218,6 @@ fn personal_happy_path_signs_verifies_imports_contact_and_unwraps_share() {
             restore_options: TzapRestoreOptions::default(),
             overwrite_resolver: None,
             context: None,
-            fast: false,
         },
         &archive,
         &out,

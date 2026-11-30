@@ -2277,7 +2277,6 @@ impl NativeReadAdapter for TzapListAdapter {
             restore_options: options.tzap_restore_options.unwrap_or_default().into(),
             overwrite_resolver: options.overwrite_resolver.as_deref_mut(),
             context: None,
-            fast: false,
         };
         let report = with_optional_job_context(options.cancellation.as_ref(), options.event_sink.as_deref_mut(), |context| {
             tzap::extract_tzap_with_context(request, context, path, &options.destination)
