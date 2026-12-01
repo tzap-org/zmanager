@@ -2850,7 +2850,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -3005,7 +3005,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "tzap-core"
-version = "0.3.1-dev"
+version = "0.3.2-dev"
 dependencies = [
  "aes-gcm",
  "aes-gcm-siv",
@@ -3032,7 +3032,7 @@ dependencies = [
 
 [[package]]
 name = "tzap-plugin-keywrap"
-version = "0.3.1-dev"
+version = "0.3.2-dev"
 dependencies = [
  "hpke",
  "openssl",
@@ -3045,7 +3045,7 @@ dependencies = [
 
 [[package]]
 name = "tzap-plugin-signing"
-version = "0.3.1-dev"
+version = "0.3.2-dev"
 dependencies = [
  "ed25519-dalek",
  "openssl",
