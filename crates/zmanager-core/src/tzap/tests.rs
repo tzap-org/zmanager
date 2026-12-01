@@ -352,6 +352,7 @@ fn selected_extraction_opens_the_archive_once_for_the_whole_selection() {
 
     assert_eq!(opens, 1, "one open (one key derivation) must serve the whole selection");
     assert_eq!(report.written_entries, 4);
+    assert_eq!(report.operation_outcome, tzap_core::format::OperationOutcome::Complete);
     assert_eq!(fs::read(temp.path("out/a.txt")).unwrap(), b"first");
     assert_eq!(fs::read(temp.path("out/dir/b.txt")).unwrap(), b"second");
     assert_eq!(fs::read(temp.path("out/dir/c.txt")).unwrap(), b"third");
