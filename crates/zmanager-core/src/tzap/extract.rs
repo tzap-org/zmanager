@@ -15,9 +15,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use tzap_core::format::ArchiveEntryDisposition;
 use tzap_core::reader::{ArchiveEntry, ArchiveIndexEntry, ExtractedArchiveMember};
 use tzap_core::{
-    ArchiveTimestamp, ExtractError, FormatError, MetadataDiagnostic, OpenedArchive, RestorePolicy as CoreRestorePolicy, SafeExtractionOptions, TarEntryKind,
+    ArchiveTimestamp, ExtractError, FormatError, MetadataDiagnostic, OpenedArchive, OperationOutcome, RestorePolicy as CoreRestorePolicy,
+    SafeExtractionOptions, TarEntryKind,
 };
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -30,6 +32,14 @@ pub struct TzapExtractReport {
     pub written_bytes: u64,
     /// Non-fatal warnings.
     pub warnings: Vec<String>,
+    /// Whether extraction completed fully or produced usable output with warnings.
+    pub operation_outcome: OperationOutcome,
+}
+
+impl TzapExtractReport {
+    fn update_operation_outcome(&mut self) {
+        self.operation_outcome = if self.skipped_entries == 0 && self.warnings.is_empty() { OperationOutcome::Complete } else { OperationOutcome::Partial };
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
@@ -261,11 +271,23 @@ pub fn copy_tzap_file_to_writer(
     let Some(_diagnostics) = opened.extract_file_to_writer(entry_path, &mut writer_ref).map_err(|source| tzap_extract_error(entry_path, source))? else {
         return Ok(skipped_missing_entry_report(entry_path));
     };
-    Ok(TzapExtractReport { written_entries: 1, skipped_entries: 0, written_bytes: entry.file_data_size, warnings: Vec::new() })
+    Ok(TzapExtractReport {
+        written_entries: 1,
+        skipped_entries: 0,
+        written_bytes: entry.file_data_size,
+        warnings: Vec::new(),
+        operation_outcome: OperationOutcome::Complete,
+    })
 }
 
 fn skipped_missing_entry_report(entry_path: &str) -> TzapExtractReport {
-    TzapExtractReport { written_entries: 0, skipped_entries: 1, written_bytes: 0, warnings: vec![format!("skipped missing entry {entry_path}")] }
+    TzapExtractReport {
+        written_entries: 0,
+        skipped_entries: 1,
+        written_bytes: 0,
+        warnings: vec![format!("skipped missing entry {entry_path}")],
+        operation_outcome: OperationOutcome::Partial,
+    }
 }
 
 fn copy_opened_tzap_files_to_writer(
@@ -274,7 +296,8 @@ fn copy_opened_tzap_files_to_writer(
     writer: &mut dyn io::Write,
 ) -> Result<TzapExtractReport, TzapError> {
     let entries = opened.list_index_entries()?;
-    let mut report = TzapExtractReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, warnings: Vec::new() };
+    let mut report =
+        TzapExtractReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, warnings: Vec::new(), operation_outcome: OperationOutcome::Complete };
     for entry in entries {
         if !selector(&entry.path) {
             report.skipped_entries += 1;
@@ -289,6 +312,7 @@ fn copy_opened_tzap_files_to_writer(
         report.written_entries += 1;
         report.written_bytes += entry.file_data_size;
     }
+    report.update_operation_outcome();
     Ok(report)
 }
 
@@ -409,7 +433,13 @@ impl<'archive, 'resolver> TzapExtractionState<'archive, 'resolver> {
             opened,
             planner,
             restore_options,
-            report: TzapExtractReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, warnings: Vec::new() },
+            report: TzapExtractReport {
+                written_entries: 0,
+                skipped_entries: 0,
+                written_bytes: 0,
+                warnings: Vec::new(),
+                operation_outcome: OperationOutcome::Complete,
+            },
             deferred_directory_metadata: Vec::new(),
             deferred_hardlinks: Vec::new(),
         }
@@ -619,6 +649,7 @@ impl<'archive, 'resolver> TzapExtractionState<'archive, 'resolver> {
     fn finish(mut self) -> Result<TzapExtractReport, TzapError> {
         materialize_deferred_tzap_hardlinks(&self.deferred_hardlinks, &mut self.report)?;
         apply_deferred_tzap_directory_metadata(&self.deferred_directory_metadata, self.restore_options)?;
+        self.report.update_operation_outcome();
         Ok(self.report)
     }
 }
@@ -663,7 +694,8 @@ fn extract_opened_tzap_with_core_restore(
     let replace_existing = policy.overwrite == OverwritePolicy::Replace;
     let mut planner = ExtractionSafetyPlanner::new(destination_root, policy);
     let mut selected = Vec::new();
-    let mut report = TzapExtractReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, warnings: Vec::new() };
+    let mut report =
+        TzapExtractReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, warnings: Vec::new(), operation_outcome: OperationOutcome::Complete };
 
     for entry in entries {
         if let Some(context) = context.as_deref_mut() {
@@ -692,12 +724,35 @@ fn extract_opened_tzap_with_core_restore(
     }
 
     if selected.is_empty() {
+        report.update_operation_outcome();
         return Ok(report);
     }
 
-    let restored = opened.extract_selected_files_to(&selected, destination_root, restore_options.core_options(replace_existing), EXTRACT_SELECTED_JOBS)?;
+    let extraction =
+        opened.extract_selected_files_report_to(&selected, destination_root, restore_options.core_options(replace_existing), EXTRACT_SELECTED_JOBS)?;
+    for outcome in extraction.entry_outcomes {
+        match outcome.disposition {
+            ArchiveEntryDisposition::RestoredWithDegradation => {}
+            ArchiveEntryDisposition::Skipped | ArchiveEntryDisposition::FailedEntry => {
+                report.skipped_entries = report.skipped_entries.saturating_add(1);
+                let warning = format!("skipped {} during {}: {}", outcome.archive_path, outcome.stage, outcome.cause);
+                report.warnings.push(warning.clone());
+                if let Some(context) = context.as_deref_mut() {
+                    context.warning(warning);
+                    context.entry_finished(&outcome.archive_path, 0);
+                }
+            }
+            ArchiveEntryDisposition::KeptWithoutOptionalMetadata => {
+                let warning = format!("metadata {}: {}", outcome.archive_path, outcome.cause);
+                report.warnings.push(warning.clone());
+                if let Some(context) = context.as_deref_mut() {
+                    context.warning(warning);
+                }
+            }
+        }
+    }
     let sizes = entries.iter().map(|entry| (entry.path.as_str(), entry.file_data_size)).collect::<BTreeMap<_, _>>();
-    for (path, diagnostics) in restored {
+    for (path, diagnostics) in extraction.restored {
         let written_bytes = sizes.get(path.as_str()).copied().unwrap_or(0);
         report.written_entries = report.written_entries.saturating_add(1);
         report.written_bytes = report.written_bytes.saturating_add(written_bytes);
@@ -708,6 +763,7 @@ fn extract_opened_tzap_with_core_restore(
         }
     }
 
+    report.update_operation_outcome();
     Ok(report)
 }
 

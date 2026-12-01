@@ -18,10 +18,13 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use tzap_core::format::{AeadAlgo, FormatError, READER_MAX_ARGON2ID_M_COST_KIB, READER_MAX_ARGON2ID_PARALLELISM, READER_MAX_ARGON2ID_T_COST};
+use tzap_core::format::{
+    AeadAlgo, ArchiveEntryDisposition, ArchiveWriteError, FormatError, OperationOutcome, READER_MAX_ARGON2ID_M_COST_KIB, READER_MAX_ARGON2ID_PARALLELISM,
+    READER_MAX_ARGON2ID_T_COST,
+};
 use tzap_core::{
-    ArchiveTimestamp, ArchiveWriteError, ArchiveWritePhase, ArchiveWriteProgressSink, ArchiveWriteSink, KdfParams, MasterKey, PortableFileMetadata,
-    RegularFileSource, RootAuthSigningRequest, SourceEntryKind, WriterOptions,
+    ArchiveTimestamp, ArchiveWritePhase, ArchiveWriteProgressSink, ArchiveWriteSink, KdfParams, MasterKey, PortableFileMetadata, RegularFileSource,
+    RootAuthSigningRequest, SourceEntryKind, WriterOptions,
     volume_file::{discover_sibling_volume_paths, multi_volume_base_name, volume_output_path},
     write_archive_sources_to_sink_ordered_parallel_with_recipient_wrap_records_and_progress, write_archive_sources_to_sink_with_progress,
 };
@@ -79,6 +82,8 @@ pub enum TzapKeySource {
 pub struct TzapCreateReport {
     /// Number of regular file entries written.
     pub written_entries: usize,
+    /// Number of entries omitted because the backend does not support them or their source failed.
+    pub skipped_entries: usize,
     /// Number of archive volume bytes written.
     pub written_bytes: u64,
     /// Compression level used.
@@ -89,6 +94,8 @@ pub struct TzapCreateReport {
     pub volume_count: usize,
     /// Non-fatal warnings.
     pub warnings: Vec<String>,
+    /// Whether every source was archived without degradation.
+    pub operation_outcome: OperationOutcome,
 }
 
 /// Creates a `.tzap` archive from a manifest.
@@ -181,6 +188,24 @@ pub fn create_tzap_from_manifest_with_context(
 
     context.check_cancelled()?;
     context.phase_started(JobPhase::CommittingOutput, None);
+    for outcome in &summary.entry_outcomes {
+        let warning = match outcome.disposition {
+            ArchiveEntryDisposition::Skipped => {
+                if let Some(slot) = entry_progress.slot(&outcome.archive_path)
+                    && entry_progress.mark_finished(slot)
+                {
+                    context.entry_finished(&outcome.archive_path, entry_progress.processed[slot]);
+                }
+                format!("skipped {} during {}: {}", outcome.archive_path, outcome.stage, outcome.cause)
+            }
+            ArchiveEntryDisposition::KeptWithoutOptionalMetadata => {
+                format!("{}: {}", outcome.archive_path, outcome.cause)
+            }
+            _ => continue,
+        };
+        warnings.push(warning.clone());
+        context.warning(warning);
+    }
     let volume_count = sink.commit()?;
     if summary.volume_count != volume_count {
         return Err(TzapError::Format(FormatError::WriterInvariant("TZAP writer summary did not match committed volume count")));
@@ -199,13 +224,20 @@ pub fn create_tzap_from_manifest_with_context(
 
     warnings.extend(manifest.warnings.iter().map(|warning| warning.message.clone()));
 
+    let skipped_entries = manifest.entries.iter().filter(|entry| entry.file_type == ManifestFileType::Other).count()
+        + summary.entry_outcomes.iter().filter(|outcome| outcome.disposition == ArchiveEntryDisposition::Skipped).count();
+    let operation_outcome = if skipped_entries == 0 && warnings.is_empty() { OperationOutcome::Complete } else { OperationOutcome::Partial };
     Ok(TzapCreateReport {
-        written_entries: file_sources.len(),
+        written_entries: file_sources
+            .len()
+            .saturating_sub(summary.entry_outcomes.iter().filter(|outcome| outcome.disposition == ArchiveEntryDisposition::Skipped).count()),
+        skipped_entries,
         written_bytes: summary.archive_bytes,
         level: options.level,
         volume_size: options.volume_size,
         volume_count,
         warnings,
+        operation_outcome,
     })
 }
 
@@ -320,8 +352,20 @@ fn collect_archive_sources(
 
         match entry.file_type {
             ManifestFileType::File | ManifestFileType::Directory | ManifestFileType::Symlink => {
-                let captured_metadata =
-                    if options.preserve_metadata { portable_file_metadata(&entry.source_path)? } else { CapturedPortableFileMetadata::default() };
+                let captured_metadata = if options.preserve_metadata {
+                    match portable_file_metadata(&entry.source_path) {
+                        Ok(metadata) => metadata,
+                        Err(error) => {
+                            let warning =
+                                format!("could not capture optional metadata for {}; archived its content with default metadata: {error}", entry.archive_path);
+                            warnings.push(warning.clone());
+                            context.warning(warning);
+                            CapturedPortableFileMetadata::default()
+                        }
+                    }
+                } else {
+                    CapturedPortableFileMetadata::default()
+                };
                 files.push(TzapRegularFileSource {
                     archive_path: entry.archive_path.clone(),
                     source_path: entry.source_path.clone(),
@@ -782,7 +826,12 @@ impl ArchiveWriteSink for TzapArchiveFileSink {
 
         self.volume_paths = volume_paths;
         self.outputs = outputs;
+        self.bootstrap_sidecar = None;
         Ok(())
+    }
+
+    fn can_restart_archive(&self) -> bool {
+        true
     }
 
     fn write_volume(&mut self, volume_index: usize, bytes: &[u8]) -> Result<(), ArchiveWriteError> {
@@ -814,14 +863,14 @@ impl ArchiveWriteSink for TzapArchiveFileSink {
 }
 
 fn check_tzap_write_cancelled(token: &CancellationToken) -> Result<(), ArchiveWriteError> {
-    if token.is_cancelled() { Err(ArchiveWriteError::Io(io::Error::other(JobCancelled))) } else { Ok(()) }
+    if token.is_cancelled() { Err(ArchiveWriteError::Cancelled) } else { Ok(()) }
 }
 
 fn tzap_archive_write_error(error: TzapError) -> ArchiveWriteError {
     match error {
         TzapError::Format(source) => ArchiveWriteError::Format(source),
         TzapError::Io { source, .. } => ArchiveWriteError::Io(source),
-        TzapError::Cancelled => ArchiveWriteError::Io(io::Error::other(JobCancelled)),
+        TzapError::Cancelled => ArchiveWriteError::Cancelled,
         TzapError::Plan(_)
         | TzapError::X509RootAuth(_)
         | TzapError::KeyWrap(_)
@@ -834,6 +883,8 @@ fn tzap_archive_write_error(error: TzapError) -> ArchiveWriteError {
 fn tzap_write_error(path: &Path, error: ArchiveWriteError) -> TzapError {
     match error {
         ArchiveWriteError::Format(source) => TzapError::Format(source),
+        ArchiveWriteError::SourceFailure { archive_path, source, .. } => TzapError::Io { path: PathBuf::from(archive_path), source },
+        ArchiveWriteError::Cancelled => TzapError::Cancelled,
         ArchiveWriteError::Io(source) => {
             if source.get_ref().is_some_and(|source| source.downcast_ref::<JobCancelled>().is_some()) {
                 TzapError::Cancelled

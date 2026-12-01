@@ -371,6 +371,7 @@ fn selected_extraction_reports_missing_and_unsafe_paths() {
     )
     .unwrap();
     assert_eq!((report.written_entries, report.skipped_entries), (1, 1));
+    assert_eq!(report.operation_outcome, tzap_core::format::OperationOutcome::Partial);
     assert!(report.warnings.iter().any(|warning| warning.contains("gone.txt")));
 
     let escape = extract_tzap_selected(password_request(), &[TzapSelectedEntry { path: "../escape.txt", directory: false }], &archive, temp.path("out"), None);
