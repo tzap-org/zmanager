@@ -328,7 +328,7 @@ fn engine_creation_adapters_round_trip_portable_formats() {
 fn engine_tzap_create_reports_partial_when_an_unsupported_source_is_skipped() {
     use std::os::unix::net::UnixListener;
 
-    let temp = TestDir::new("engine-conformance-tzap-create-partial-report");
+    let temp = TestDir::new_in("/tmp", "tzap-partial");
     let source = temp.path("project");
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("file.txt"), b"kept entry").unwrap();

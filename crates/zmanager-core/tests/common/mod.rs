@@ -20,9 +20,14 @@ pub struct TestDir {
 impl TestDir {
     /// Creates a fresh, uniquely named directory under the system temp dir.
     pub fn new(label: &str) -> Self {
+        Self::new_in(std::env::temp_dir(), label)
+    }
+
+    /// Creates a fresh, uniquely named directory under the requested parent.
+    pub fn new_in(parent: impl AsRef<Path>, label: &str) -> Self {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let id = NEXT_TEST_DIR_ID.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("zmanager-{label}-{}-{now}-{id}", std::process::id()));
+        let root = parent.as_ref().join(format!("zmanager-{label}-{}-{now}-{id}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         Self { root }
     }
