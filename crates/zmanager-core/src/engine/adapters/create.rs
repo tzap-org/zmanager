@@ -264,6 +264,7 @@ impl CreateAdapterFactory for ZipCreateAdapter {
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 
@@ -287,6 +288,7 @@ impl CreateAdapterFactory for ZipCreateAdapter {
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 }
@@ -326,6 +328,7 @@ impl CreateAdapterFactory for SplitZipCreateAdapter {
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 }
@@ -362,6 +365,7 @@ impl CreateAdapterFactory for SevenZCreateAdapter {
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 }
@@ -398,6 +402,7 @@ impl CreateAdapterFactory for TarZstdCreateAdapter {
             volume_size: None,
             volume_count: 1,
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 }
@@ -434,6 +439,7 @@ impl CreateAdapterFactory for TarGzCreateAdapter {
             volume_size: None,
             volume_count: 1,
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 }
@@ -462,15 +468,18 @@ impl CreateAdapterFactory for TzapCreateAdapter {
         let report = crate::tzap::create_tzap_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
             .map_err(|error| creation_error(&request.destination, error))?;
         let encrypted = !matches!(&backend_options.key_source, crate::tzap::TzapKeySource::NoPassword);
+        let partial = report.skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::TZAP,
             written_entries: count(report.written_entries),
+            skipped_entries: count(report.skipped_entries),
             written_bytes: report.written_bytes,
             encrypted: Some(encrypted),
             solid: None,
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
+            partial,
         })
     }
 }
@@ -508,6 +517,7 @@ impl CreateAdapterFactory for AppleArchiveCreateAdapter {
             volume_size: None,
             volume_count: 1,
             warnings: report.warnings,
+            ..CreateReport::default()
         })
     }
 }

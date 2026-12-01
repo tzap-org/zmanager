@@ -311,6 +311,8 @@ fn engine_creation_adapters_round_trip_portable_formats() {
         let report = create_engine_fixture(&engine, &source, &archive, options);
         assert_eq!(report.format, expected_format);
         assert_eq!(report.written_entries, 2, "{name} should include the project directory and file");
+        assert_eq!(report.skipped_entries, 0, "{name} should not skip source entries");
+        assert!(!report.partial, "{name} should report a complete result");
         assert!(archive.is_file(), "{name} should be committed before create returns");
         let mut handle = engine.open(ArchiveSource::from_path_autodetect(&archive), OpenOptions::default()).unwrap();
         let listing = handle.list().unwrap();
@@ -319,6 +321,39 @@ fn engine_creation_adapters_round_trip_portable_formats() {
         let mut extract = ExtractOptions { destination, ..Default::default() };
         assert_eq!(handle.extract(&mut extract).unwrap().written_bytes, b"portable create matrix".len() as u64);
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn engine_tzap_create_reports_partial_when_an_unsupported_source_is_skipped() {
+    use std::os::unix::net::UnixListener;
+
+    let temp = TestDir::new("engine-conformance-tzap-create-partial-report");
+    let source = temp.path("project");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("file.txt"), b"kept entry").unwrap();
+    let _socket = UnixListener::bind(source.join("service.sock")).unwrap();
+
+    let report = create_engine_fixture(
+        &create_default_engine().unwrap(),
+        &source,
+        &temp.path("partial.tzap"),
+        CreateOptions::Tzap(TzapCreateOptions {
+            key_source: TzapKeySource::NoPassword,
+            level: 1,
+            preserve_metadata: true,
+            replace_existing: false,
+            volume_size: None,
+            volume_count: None,
+            recovery_percentage: 0,
+            volume_loss_tolerance: 0,
+            x509_signing: None,
+            emit_bootstrap_sidecar: false,
+        }),
+    );
+
+    assert_eq!(report.skipped_entries, 1);
+    assert!(report.partial);
 }
 
 #[test]

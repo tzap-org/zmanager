@@ -359,6 +359,9 @@ pub struct ExtractReport {
     pub written_bytes: u64,
     /// Non-fatal extraction warnings.
     pub warnings: Vec<String>,
+    /// Whether the adapter completed the requested operation with omissions
+    /// or degraded results.
+    pub partial: bool,
 }
 
 /// Request for extracting one retained archive entry by session-scoped ID.
@@ -785,6 +788,8 @@ pub struct CreateReport {
     pub format: FormatId,
     /// Number of archive entries written.
     pub written_entries: u64,
+    /// Number of source entries omitted while creating the archive.
+    pub skipped_entries: u64,
     /// Number of source bytes copied into regular-file entries.
     pub written_bytes: u64,
     /// Whether encryption was enabled, when the format exposes this state.
@@ -797,6 +802,9 @@ pub struct CreateReport {
     pub volume_count: u64,
     /// Non-fatal diagnostics produced by the adapter.
     pub warnings: Vec<String>,
+    /// Whether the adapter completed the requested operation with omissions
+    /// or degraded results.
+    pub partial: bool,
 }
 
 /// Archive operation supported by the engine seam.

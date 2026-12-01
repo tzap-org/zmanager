@@ -91,6 +91,7 @@ pub(crate) fn selected_extract_each(
         report.written_entries = report.written_entries.saturating_add(item_report.written_entries);
         report.skipped_entries = report.skipped_entries.saturating_add(item_report.skipped_entries);
         report.written_bytes = report.written_bytes.saturating_add(item_report.written_bytes);
+        report.partial |= item_report.partial || item_report.skipped_entries > 0 || !item_report.warnings.is_empty();
         report.warnings.extend(item_report.warnings);
     }
     Ok(report)
@@ -103,11 +104,34 @@ impl From<crate::backend_impl::backend_report::BackendReport> for ExtractReport 
 }
 
 pub(crate) fn extract_report(written_entries: usize, skipped_entries: usize, written_bytes: u64, warnings: Vec<String>) -> ExtractReport {
+    let partial = skipped_entries > 0 || !warnings.is_empty();
     ExtractReport {
         written_entries: u64::try_from(written_entries).unwrap_or(u64::MAX),
         skipped_entries: u64::try_from(skipped_entries).unwrap_or(u64::MAX),
         written_bytes,
         warnings,
+        partial,
+    }
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::extract_report;
+
+    #[test]
+    fn extraction_completeness_includes_warning_only_degradation() {
+        let report = extract_report(3, 0, 17, vec!["Metadata was degraded.".to_owned()]);
+
+        assert_eq!(report.skipped_entries, 0);
+        assert!(report.partial);
+    }
+
+    #[test]
+    fn extraction_completeness_includes_skipped_entries() {
+        let report = extract_report(3, 2, 17, Vec::new());
+
+        assert_eq!(report.skipped_entries, 2);
+        assert!(report.partial);
     }
 }
 
