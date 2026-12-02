@@ -215,6 +215,23 @@ def isolated(binary):
             daemon.wait(timeout=10)
 
 
+def run_isolated_session(binary, environment):
+    command = ["xvfb-run", "-a", "dbus-run-session", "--", sys.executable, str(pathlib.Path(__file__).resolve()),
+               str(binary), "--isolated"]
+    for attempt in range(2):
+        result = subprocess.run(command, env=environment, capture_output=True, timeout=90)
+        sys.stdout.buffer.write(result.stdout)
+        sys.stdout.buffer.flush()
+        sys.stderr.buffer.write(result.stderr)
+        sys.stderr.buffer.flush()
+        if result.returncode == 0:
+            return
+        if attempt == 0 and b"cannot open display" in result.stderr.lower():
+            print("[linux-secret-store] Xvfb display connection failed; retrying isolated session", file=sys.stderr, flush=True)
+            continue
+        result.check_returncode()
+
+
 def main():
     assert sys.platform == "linux", "Linux Secret Service required"
     binary = pathlib.Path(sys.argv[1]).resolve(strict=True)
@@ -231,8 +248,7 @@ def main():
             environment.pop(name, None)
         # The bus starts after setting HOME: auto-activated daemons inherit only
         # the fixture environment, never the caller's personal keyring location.
-        subprocess.run(["xvfb-run", "-a", "dbus-run-session", "--", sys.executable, str(pathlib.Path(__file__).resolve()),
-                        str(binary), "--isolated"], env=environment, check=True, timeout=90)
+        run_isolated_session(binary, environment)
 
 
 if __name__ == "__main__":
