@@ -114,6 +114,21 @@ pub(crate) fn extract_report(written_entries: usize, skipped_entries: usize, wri
     }
 }
 
+/// Builds a TZAP extraction report where planned metadata skips are
+/// diagnostics, not missing archive entries. Warnings remain available to
+/// callers; only planned skips are excluded from the completeness result.
+pub(crate) fn tzap_extract_report(written_entries: usize, skipped_entries: usize, written_bytes: u64, warnings: Vec<String>) -> ExtractReport {
+    let warnings: Vec<_> = warnings.into_iter().filter(|warning| !crate::tzap::metadata::is_planned_metadata_skip_warning(warning)).collect();
+    let partial = skipped_entries > 0 || !warnings.is_empty();
+    ExtractReport {
+        written_entries: u64::try_from(written_entries).unwrap_or(u64::MAX),
+        skipped_entries: u64::try_from(skipped_entries).unwrap_or(u64::MAX),
+        written_bytes,
+        warnings,
+        partial,
+    }
+}
+
 #[cfg(test)]
 mod report_tests {
     use super::extract_report;
@@ -149,6 +164,36 @@ mod report_tests {
         assert_eq!(report.skipped_entries, 2);
         assert_eq!(report.written_bytes, 17);
         assert_eq!(report.warnings, Vec::<String>::new());
+        assert!(report.partial);
+    }
+
+    #[test]
+    fn planned_tzap_metadata_skips_do_not_make_complete_payload_partial() {
+        let report = super::tzap_extract_report(
+            778,
+            0,
+            1234,
+            vec![
+                "metadata zmanager/.cargo/config.toml: profile=portable-v1 class=portable-attributes operation=plan status=skipped: outside selected policy"
+                    .to_owned(),
+            ],
+        );
+
+        assert!(!report.partial);
+        assert_eq!(report.written_entries, 778);
+        assert_eq!(report.skipped_entries, 0);
+        assert!(report.warnings.is_empty(), "planned policy skips should not flood the extraction warning summary");
+    }
+
+    #[test]
+    fn requested_tzap_metadata_failure_still_makes_result_partial() {
+        let report = super::tzap_extract_report(
+            1,
+            0,
+            12,
+            vec!["metadata file.txt: profile=portable-v1 class=mode operation=apply status=failed: permission denied".to_owned()],
+        );
+
         assert!(report.partial);
     }
 }

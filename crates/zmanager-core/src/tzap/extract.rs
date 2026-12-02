@@ -38,7 +38,8 @@ pub struct TzapExtractReport {
 
 impl TzapExtractReport {
     fn update_operation_outcome(&mut self) {
-        self.operation_outcome = if self.skipped_entries == 0 && self.warnings.is_empty() { OperationOutcome::Complete } else { OperationOutcome::Partial };
+        let has_non_planning_warning = self.warnings.iter().any(|warning| !super::metadata::is_planned_metadata_skip_warning(warning));
+        self.operation_outcome = if self.skipped_entries == 0 && !has_non_planning_warning { OperationOutcome::Complete } else { OperationOutcome::Partial };
     }
 }
 

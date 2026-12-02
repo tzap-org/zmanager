@@ -2282,7 +2282,7 @@ impl NativeReadAdapter for TzapListAdapter {
             tzap::extract_tzap_with_context(request, context, path, &options.destination)
         })
         .map_err(|error| tzap_error(path, &error))?;
-        Ok(crate::engine::adapters::extract_report(report.written_entries, report.skipped_entries, report.written_bytes, report.warnings))
+        Ok(crate::engine::adapters::tzap_extract_report(report.written_entries, report.skipped_entries, report.written_bytes, report.warnings))
     }
 
     fn selected_extract(
@@ -2344,7 +2344,7 @@ impl TzapListAdapter {
             tzap::extract_tzap_selected(request, &selected, path, &options.destination, context)
         })
         .map_err(|error| tzap_error(path, &error))?;
-        Ok(crate::engine::adapters::extract_report(report.written_entries, report.skipped_entries, report.written_bytes, report.warnings))
+        Ok(crate::engine::adapters::tzap_extract_report(report.written_entries, report.skipped_entries, report.written_bytes, report.warnings))
     }
 }
 

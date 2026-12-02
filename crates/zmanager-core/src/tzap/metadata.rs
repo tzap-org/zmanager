@@ -46,6 +46,10 @@ pub(crate) fn metadata_diagnostic_labels(diagnostics: &[MetadataDiagnostic]) -> 
         .collect()
 }
 
+pub(crate) fn is_planned_metadata_skip_warning(warning: &str) -> bool {
+    warning.starts_with("metadata ") && warning.contains(": profile=") && warning.contains(" operation=plan status=skipped:")
+}
+
 #[cfg(unix)]
 pub(crate) fn write_symlink(target: &Path, destination_path: &Path) -> Result<(), TzapError> {
     std::os::unix::fs::symlink(target, destination_path).map_err(|source| TzapError::Io { path: destination_path.to_path_buf(), source })

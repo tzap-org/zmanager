@@ -7,7 +7,7 @@
 mod display;
 mod extract;
 mod listing;
-mod metadata;
+pub(crate) mod metadata;
 mod open;
 mod verification;
 mod write;
