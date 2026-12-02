@@ -111,6 +111,55 @@ fn engine_tzap_create_accepts_unicode_entry_names() {
     assert!(events.iter().any(|event| matches!(event, JobEvent::Completed { .. })));
 }
 
+#[cfg(unix)]
+#[test]
+fn engine_tzap_create_counts_each_skipped_special_file_warning_once() {
+    use std::os::unix::net::UnixListener;
+
+    let temp = TestDir::new("engine_tzap_create_counts_skipped_special_file_warning_once");
+    temp.create_dir("project");
+    temp.write_file("project/file.txt", b"hello");
+    let socket_paths = [temp.path("socket-a.ipc"), temp.path("socket-b.ipc")];
+    let sockets = socket_paths.iter().map(UnixListener::bind).collect::<Result<Vec<_>, _>>().unwrap();
+    let mut events = Vec::new();
+
+    let report = super::adapters::run_engine_create_job_from_sources(
+        &[temp.path("project/file.txt"), socket_paths[0].clone(), socket_paths[1].clone()],
+        temp.path("archive.tzap"),
+        &CreateOptions::Tzap(crate::engine::TzapCreateOptions {
+            key_source: crate::engine::TzapKeySource::NoPassword,
+            level: 1,
+            preserve_metadata: true,
+            replace_existing: false,
+            volume_size: None,
+            volume_count: None,
+            recovery_percentage: 0,
+            volume_loss_tolerance: 0,
+            x509_signing: None,
+            emit_bootstrap_sidecar: false,
+        }),
+        &PlanOptions::default(),
+        &CancellationToken::new(),
+        &mut |event| events.push(event),
+    )
+    .unwrap();
+
+    assert_eq!(report.skipped_entries, 2);
+    assert_eq!(report.warnings.len(), 2);
+    let warning_events = events.iter().filter(|event| matches!(event, JobEvent::Warning { .. })).count();
+    assert_eq!(warning_events, report.warnings.len());
+
+    let mut progress = JobProgressState::default();
+    for event in &events {
+        progress.apply(event);
+    }
+    assert_eq!(progress.warning_count, report.skipped_entries as u64);
+    drop(sockets);
+    for socket_path in socket_paths {
+        std::fs::remove_file(socket_path).unwrap();
+    }
+}
+
 #[test]
 fn progress_coalescer_flushes_entry_and_time_thresholds_without_sleeping() {
     let start = Instant::now();
