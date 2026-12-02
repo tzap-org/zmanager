@@ -226,8 +226,11 @@ def run_isolated_session(binary, environment):
         sys.stderr.buffer.flush()
         if result.returncode == 0:
             return
-        if attempt == 0 and b"cannot open display" in result.stderr.lower():
-            print("[linux-secret-store] Xvfb display connection failed; retrying isolated session", file=sys.stderr, flush=True)
+        display_error = b"cannot open display" in result.stderr.lower()
+        print(f"[linux-secret-store] isolated session attempt {attempt + 1}/2 exited {result.returncode}; "
+              f"display_error={str(display_error).lower()}", file=sys.stderr, flush=True)
+        if attempt == 0 and display_error:
+            print("[linux-secret-store] retrying after Xvfb display connection failure", file=sys.stderr, flush=True)
             continue
         result.check_returncode()
 
@@ -236,7 +239,18 @@ def main():
     assert sys.platform == "linux", "Linux Secret Service required"
     binary = pathlib.Path(sys.argv[1]).resolve(strict=True)
     if sys.argv[2:] == ["--isolated"]:
-        isolated(binary)
+        try:
+            isolated(binary)
+        except Exception:
+            display = os.environ.get("DISPLAY", "<unset>")
+            display_match = re.search(r":(\d+)(?:\.\d+)?$", display)
+            socket_exists = pathlib.Path(f"/tmp/.X11-unix/X{display_match.group(1)}").exists() if display_match else False
+            authority = os.environ.get("XAUTHORITY")
+            authority_readable = bool(authority and os.access(authority, os.R_OK))
+            print(f"[linux-secret-store] display diagnostics: DISPLAY={display}, "
+                  f"XAUTHORITY_readable={str(authority_readable).lower()}, "
+                  f"X_socket_exists={str(socket_exists).lower()}", file=sys.stderr, flush=True)
+            raise
         return
     with tempfile.TemporaryDirectory(prefix="zm-private-keyring-") as directory:
         root = pathlib.Path(directory)
