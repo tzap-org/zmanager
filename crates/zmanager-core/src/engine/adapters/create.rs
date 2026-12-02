@@ -232,6 +232,10 @@ fn count(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
 }
 
+fn omitted_entries(planned_entries: usize, written_entries: usize) -> u64 {
+    count(planned_entries.saturating_sub(written_entries))
+}
+
 /// Native ZIP and split-ZIP writer.
 #[derive(Debug, Default)]
 pub struct ZipCreateAdapter;
@@ -255,16 +259,19 @@ impl CreateAdapterFactory for ZipCreateAdapter {
         let backend_options = crate::zip_backend::ZipCreateOptions::from(options.clone());
         let report = crate::zip_backend::create_zip_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
             .map_err(|error| creation_error(&request.destination, error))?;
+        let skipped_entries = omitted_entries(request.manifest.included_count(), report.written_entries);
+        let partial = skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::ZIP,
             written_entries: count(report.written_entries),
+            skipped_entries,
             written_bytes: report.written_bytes,
             encrypted: Some(report.encrypted),
             solid: None,
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 
@@ -279,16 +286,19 @@ impl CreateAdapterFactory for ZipCreateAdapter {
         }
         let (_, report) = crate::zip_backend::create_zip_stream_from_manifest(&request.manifest, writer, &backend_options)
             .map_err(|error| creation_error(&request.destination, error))?;
+        let skipped_entries = omitted_entries(request.manifest.included_count(), report.written_entries);
+        let partial = skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::ZIP,
             written_entries: count(report.written_entries),
+            skipped_entries,
             written_bytes: report.written_bytes,
             encrypted: Some(report.encrypted),
             solid: None,
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 }
@@ -319,16 +329,19 @@ impl CreateAdapterFactory for SplitZipCreateAdapter {
         let backend_options = crate::zip_backend::ZipCreateOptions::from(options.clone());
         let report = crate::zip_backend::create_zip_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
             .map_err(|error| creation_error(&request.destination, error))?;
+        let skipped_entries = omitted_entries(request.manifest.included_count(), report.written_entries);
+        let partial = skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::SPLIT_ZIP,
             written_entries: count(report.written_entries),
+            skipped_entries,
             written_bytes: report.written_bytes,
             encrypted: Some(report.encrypted),
             solid: None,
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 }
@@ -356,16 +369,19 @@ impl CreateAdapterFactory for SevenZCreateAdapter {
         let backend_options = crate::sevenz_backend::SevenZCreateOptions::from(options.clone());
         let report = crate::sevenz_backend::create_7z_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
             .map_err(|error| creation_error(&request.destination, error))?;
+        let skipped_entries = omitted_entries(request.manifest.included_count(), report.written_entries);
+        let partial = skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::SEVEN_Z,
             written_entries: count(report.written_entries),
+            skipped_entries,
             written_bytes: report.written_bytes,
             encrypted: Some(report.encrypted),
             solid: Some(report.solid),
             volume_size: report.volume_size,
             volume_count: count(report.volume_count),
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 }
@@ -393,16 +409,18 @@ impl CreateAdapterFactory for TarZstdCreateAdapter {
         let backend_options = crate::tar_zst_backend::TarZstdCreateOptions::from(options.clone());
         let report = crate::tar_zst_backend::create_tar_zst_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
             .map_err(|error| creation_error(&request.destination, error))?;
+        let partial = report.skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::TAR_ZST,
             written_entries: count(report.written_entries),
+            skipped_entries: count(report.skipped_entries),
             written_bytes: report.written_bytes,
             encrypted: None,
             solid: None,
             volume_size: None,
             volume_count: 1,
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 }
@@ -430,16 +448,18 @@ impl CreateAdapterFactory for TarGzCreateAdapter {
         let backend_options = crate::tar_gz_backend::TarGzCreateOptions::from(options.clone());
         let report = crate::tar_gz_backend::create_tar_gz_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
             .map_err(|error| creation_error(&request.destination, error))?;
+        let partial = report.skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::TAR_GZ,
             written_entries: count(report.written_entries),
+            skipped_entries: count(report.skipped_entries),
             written_bytes: report.written_bytes,
             encrypted: None,
             solid: None,
             volume_size: None,
             volume_count: 1,
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 }
@@ -508,16 +528,19 @@ impl CreateAdapterFactory for AppleArchiveCreateAdapter {
         let report =
             crate::apple_archive_backend::create_apple_archive_from_manifest_with_context(&request.manifest, &request.destination, &backend_options, context)
                 .map_err(|error| creation_error(&request.destination, error))?;
+        let skipped_entries = omitted_entries(request.manifest.included_count(), report.written_entries);
+        let partial = skipped_entries > 0 || !report.warnings.is_empty();
         Ok(CreateReport {
             format: FormatId::APPLE_ARCHIVE,
             written_entries: count(report.written_entries),
+            skipped_entries,
             written_bytes: report.written_bytes,
             encrypted: Some(backend_options.password.is_some()),
             solid: None,
             volume_size: None,
             volume_count: 1,
             warnings: report.warnings,
-            ..CreateReport::default()
+            partial,
         })
     }
 }

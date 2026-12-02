@@ -32,6 +32,8 @@ impl Default for TarZstdCreateOptions {
 pub struct TarZstdCreateReport {
     /// Number of tar entries written.
     pub written_entries: usize,
+    /// Source entries omitted from the archive.
+    pub skipped_entries: usize,
     /// Number of source bytes copied into regular file entries.
     pub written_bytes: u64,
     /// Zstd level used.
@@ -142,7 +144,8 @@ fn create_tar_zst_from_manifest_inner(
 
     let mut builder = Builder::new(encoder);
     builder.follow_symlinks(false);
-    let mut report = TarZstdCreateReport { written_entries: 0, written_bytes: 0, level: options.level, threads: options.threads, warnings: Vec::new() };
+    let mut report =
+        TarZstdCreateReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, level: options.level, threads: options.threads, warnings: Vec::new() };
 
     for entry in &manifest.entries {
         append_manifest_entry(&mut builder, entry, options.preserve_metadata, &mut report, context.as_deref_mut())?;
@@ -197,6 +200,7 @@ fn append_manifest_entry<W: io::Write>(
             // the actual length instead, which shifts every later header and
             // silently truncates the archive at this member.
             let Some(mut source) = open_member_source(&entry.source_path, &mut report.warnings) else {
+                report.skipped_entries += 1;
                 return Ok(());
             };
             append_manifest_mtime(builder, entry, preserve_metadata)?;
@@ -232,6 +236,7 @@ fn append_manifest_entry<W: io::Write>(
                     context.warning(warning);
                     context.entry_finished(&entry.archive_path, 0);
                 }
+                report.skipped_entries += 1;
                 return Ok(());
             };
             append_manifest_mtime(builder, entry, preserve_metadata)?;
@@ -245,6 +250,7 @@ fn append_manifest_entry<W: io::Write>(
             if let Some(context) = context.as_deref_mut() {
                 context.warning(warning);
             }
+            report.skipped_entries += 1;
             0
         }
     };

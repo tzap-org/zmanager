@@ -34,6 +34,8 @@ impl Default for TarGzCreateOptions {
 pub struct TarGzCreateReport {
     /// Entries written to the archive.
     pub written_entries: usize,
+    /// Source entries omitted from the archive.
+    pub skipped_entries: usize,
     /// Sum of uncompressed file bytes written.
     pub written_bytes: u64,
     /// Compression level used.
@@ -162,7 +164,7 @@ fn create_tar_gz_from_manifest_inner(
     let encoder = GzEncoder::new(file, Compression::new(options.level.cast_unsigned()));
     let mut builder = Builder::new(encoder);
     builder.follow_symlinks(false);
-    let mut report = TarGzCreateReport { written_entries: 0, written_bytes: 0, level: options.level, warnings: Vec::new() };
+    let mut report = TarGzCreateReport { written_entries: 0, skipped_entries: 0, written_bytes: 0, level: options.level, warnings: Vec::new() };
 
     for entry in &manifest.entries {
         append_manifest_entry(&mut builder, entry, options.preserve_metadata, &mut report, context.as_deref_mut())?;
@@ -217,6 +219,7 @@ fn append_manifest_entry<W: io::Write>(
             // the actual length instead, which shifts every later header and
             // silently truncates the archive at this member.
             let Some(mut source) = open_member_source(&entry.source_path, &mut report.warnings) else {
+                report.skipped_entries += 1;
                 return Ok(());
             };
             append_manifest_mtime(builder, entry, preserve_metadata)?;
@@ -252,6 +255,7 @@ fn append_manifest_entry<W: io::Write>(
                     context.warning(warning);
                     context.entry_finished(&entry.archive_path, 0);
                 }
+                report.skipped_entries += 1;
                 return Ok(());
             };
             append_manifest_mtime(builder, entry, preserve_metadata)?;
@@ -265,6 +269,7 @@ fn append_manifest_entry<W: io::Write>(
             if let Some(context) = context.as_deref_mut() {
                 context.warning(warning);
             }
+            report.skipped_entries += 1;
             0
         }
     };

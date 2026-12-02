@@ -249,7 +249,10 @@ fn engine_creates_zip_through_one_shot_contract_and_commits_before_returning() {
     let report = engine.create(&request, &mut context).unwrap();
     assert_eq!(report.format, FormatId::ZIP);
     assert_eq!(report.written_entries, 1);
+    assert_eq!(report.skipped_entries, 0);
     assert_eq!(report.written_bytes, b"created through engine".len() as u64);
+    assert!(!report.partial);
+    assert!(report.warnings.is_empty());
     assert!(archive.is_file());
     assert!(!temp.path("created.zip.tmp").exists());
 
@@ -354,6 +357,144 @@ fn engine_tzap_create_reports_partial_when_an_unsupported_source_is_skipped() {
 
     assert_eq!(report.skipped_entries, 1);
     assert!(report.partial);
+}
+
+#[cfg(unix)]
+#[test]
+fn engine_zip_and_seven_z_creation_reports_partial_consistently_for_skipped_source_entries() {
+    use std::os::unix::net::UnixListener;
+
+    let temp = TestDir::new_in("/tmp", "partial-create-matrix");
+    let source = temp.path("project");
+    fs::create_dir_all(&source).unwrap();
+    for index in 0..32 {
+        fs::write(source.join(format!("tiny-{index:03}.txt")), [index as u8]).unwrap();
+    }
+    let _socket = UnixListener::bind(source.join("skipped.sock")).unwrap();
+    let manifest = zmanager_core::manifest::plan_archive(&source, &zmanager_core::manifest::PlanOptions::default()).unwrap();
+    let engine = create_default_engine().unwrap();
+    let cases = [
+        ("partial.zip", CreateOptions::Zip(ZipCreateOptions::default())),
+        ("partial.7z", CreateOptions::SevenZ(SevenZCreateOptions { encrypt_file_names: false, ..Default::default() })),
+    ];
+
+    for (name, options) in cases {
+        let archive = temp.path(name);
+        let request = CreateRequest::new(manifest.clone(), &archive, options);
+        let token = zmanager_core::jobs::CancellationToken::new();
+        let mut sink = NoopSink;
+        let mut context = zmanager_core::jobs::JobContext::new(&token, &mut sink);
+        let report = engine.create(&request, &mut context).unwrap();
+
+        assert!(report.partial, "{name} should mark omitted source entries partial");
+        assert_eq!(report.skipped_entries, 1, "{name} should report one omitted socket");
+        assert_eq!(report.written_entries + report.skipped_entries, u64::try_from(manifest.included_count()).unwrap());
+        assert!(report.warnings.iter().any(|warning| warning.contains("skipped.sock")), "{name} should identify the omitted source");
+
+        let mut handle = engine.open(ArchiveSource::from_path_autodetect(&archive), OpenOptions::default()).unwrap();
+        let listing = handle.list().unwrap();
+        assert_eq!(u64::try_from(listing.entries.len()).unwrap(), report.written_entries, "{name} archive contents should match its summary");
+        assert!(!listing.entries.iter().any(|entry| entry.path.ends_with("skipped.sock")), "{name} must not contain the omitted socket");
+
+        let destination = temp.path(format!("out-{name}"));
+        let mut extract_options = ExtractOptions { destination: destination.clone(), ..Default::default() };
+        let extract_report = handle.extract(&mut extract_options).unwrap();
+        assert!(!extract_report.partial, "{name} should extract fully after its source omission");
+        assert_eq!(extract_report.written_entries, report.written_entries);
+        assert_eq!(extract_report.skipped_entries, 0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn engine_tar_creation_reports_partial_without_leaking_skipped_entry_timestamp() {
+    use std::os::unix::net::UnixListener;
+
+    let temp = TestDir::new_in("/tmp", "tar-partial");
+    let source = temp.path("project");
+    fs::create_dir_all(&source).unwrap();
+    for index in 0..128 {
+        fs::write(source.join(format!("tiny-{index:03}.txt")), [index as u8]).unwrap();
+    }
+
+    let skipped_path = source.join("skip.sock");
+    let _socket = UnixListener::bind(&skipped_path).unwrap();
+    let timestamped_path = source.join("timestamped.txt");
+    fs::write(&timestamped_path, b"timestamp must stay attached to this file").unwrap();
+    let skipped_mtime = std::time::UNIX_EPOCH + std::time::Duration::new(1_600_000_000, 123_456_789);
+    let expected_mtime = filetime::FileTime::from_unix_time(1_700_000_001, 987_654_321);
+    filetime::set_file_mtime(&timestamped_path, expected_mtime).unwrap();
+
+    let engine = create_default_engine().unwrap();
+    let mut manifest = zmanager_core::manifest::plan_archive(&source, &zmanager_core::manifest::PlanOptions::default()).unwrap();
+    manifest.entries.iter_mut().find(|entry| entry.source_path == skipped_path).unwrap().modified = Some(skipped_mtime);
+    manifest.entries.sort_by_key(|entry| match entry.source_path.as_path() {
+        path if path == source.as_path() => 0,
+        path if path == skipped_path.as_path() => 1,
+        path if path == timestamped_path.as_path() => 2,
+        _ => 3,
+    });
+
+    for (name, options) in [
+        ("partial.tar.gz", CreateOptions::TarGz(TarGzCreateOptions { preserve_metadata: true, ..Default::default() })),
+        ("partial.tar.zst", CreateOptions::TarZstd(TarZstdCreateOptions { preserve_metadata: true, ..Default::default() })),
+    ] {
+        let archive = temp.path(name);
+        let request = CreateRequest::new(manifest.clone(), &archive, options);
+        let token = zmanager_core::jobs::CancellationToken::new();
+        let mut sink = NoopSink;
+        let mut context = zmanager_core::jobs::JobContext::new(&token, &mut sink);
+        let report = engine.create(&request, &mut context).unwrap();
+
+        assert!(report.partial, "{name} should flag the skipped socket as a partial result");
+        assert_eq!(report.skipped_entries, 1, "{name} should count the omitted socket");
+        assert_eq!(report.written_entries + report.skipped_entries, u64::try_from(manifest.included_count()).unwrap());
+        assert!(report.warnings.iter().any(|warning| warning.contains("skip.sock")), "{name} should explain the skipped socket");
+
+        let destination = temp.path(format!("out-{name}"));
+        let mut handle = engine.open(ArchiveSource::from_path_autodetect(&archive), OpenOptions::default()).unwrap();
+        let mut extract_options = ExtractOptions { destination: destination.clone(), ..Default::default() };
+        let extract_report = handle.extract(&mut extract_options).unwrap();
+        assert!(!extract_report.partial, "{name} should extract completely after the omitted source entry");
+        assert_eq!(extract_report.written_entries, report.written_entries);
+        assert_eq!(fs::read(destination.join("project/timestamped.txt")).unwrap(), b"timestamp must stay attached to this file");
+        assert_eq!(filetime::FileTime::from_last_modification_time(&fs::metadata(destination.join("project/timestamped.txt")).unwrap()), expected_mtime);
+    }
+}
+
+#[test]
+fn engine_tar_creation_marks_warning_only_source_growth_as_partial() {
+    let temp = TestDir::new("engine-conformance-tar-growth-warning");
+    let source = temp.path("project");
+    fs::create_dir_all(&source).unwrap();
+    let source_file = source.join("growing.log");
+    fs::write(&source_file, b"start").unwrap();
+    let manifest = zmanager_core::manifest::plan_archive(&source, &zmanager_core::manifest::PlanOptions::default()).unwrap();
+    fs::write(&source_file, b"start plus data appended after planning").unwrap();
+
+    let engine = create_default_engine().unwrap();
+    for (name, options) in
+        [("growth.tar.gz", CreateOptions::TarGz(TarGzCreateOptions::default())), ("growth.tar.zst", CreateOptions::TarZstd(TarZstdCreateOptions::default()))]
+    {
+        let archive = temp.path(name);
+        let request = CreateRequest::new(manifest.clone(), &archive, options);
+        let token = zmanager_core::jobs::CancellationToken::new();
+        let mut sink = NoopSink;
+        let mut context = zmanager_core::jobs::JobContext::new(&token, &mut sink);
+        let report = engine.create(&request, &mut context).unwrap();
+
+        assert!(report.partial, "{name} should mark warning-only source growth partial");
+        assert_eq!(report.skipped_entries, 0, "the growing file was included, not skipped");
+        assert_eq!(report.written_entries, u64::try_from(manifest.included_count()).unwrap());
+        assert!(report.warnings.iter().any(|warning| warning.contains("still being written")), "{name} should explain the bounded snapshot");
+
+        let mut handle = engine.open(ArchiveSource::from_path_autodetect(&archive), OpenOptions::default()).unwrap();
+        let destination = temp.path(format!("out-{name}"));
+        let mut extract_options = ExtractOptions { destination: destination.clone(), ..Default::default() };
+        let extract_report = handle.extract(&mut extract_options).unwrap();
+        assert!(!extract_report.partial, "{name} should extract the committed snapshot completely");
+        assert_eq!(fs::read(destination.join("project/growing.log")).unwrap(), b"start");
+    }
 }
 
 #[test]

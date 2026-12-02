@@ -119,10 +119,25 @@ mod report_tests {
     use super::extract_report;
 
     #[test]
-    fn extraction_completeness_includes_warning_only_degradation() {
-        let report = extract_report(3, 0, 17, vec!["Metadata was degraded.".to_owned()]);
+    fn extraction_completeness_keeps_clean_result_complete() {
+        let report = extract_report(3, 0, 17, Vec::new());
 
+        assert_eq!(report.written_entries, 3);
         assert_eq!(report.skipped_entries, 0);
+        assert_eq!(report.written_bytes, 17);
+        assert_eq!(report.warnings, Vec::<String>::new());
+        assert!(!report.partial);
+    }
+
+    #[test]
+    fn extraction_completeness_includes_warning_only_degradation() {
+        let warning = "Metadata was degraded.".to_owned();
+        let report = extract_report(3, 0, 17, vec![warning.clone()]);
+
+        assert_eq!(report.written_entries, 3);
+        assert_eq!(report.skipped_entries, 0);
+        assert_eq!(report.written_bytes, 17);
+        assert_eq!(report.warnings, [warning]);
         assert!(report.partial);
     }
 
@@ -130,7 +145,10 @@ mod report_tests {
     fn extraction_completeness_includes_skipped_entries() {
         let report = extract_report(3, 2, 17, Vec::new());
 
+        assert_eq!(report.written_entries, 3);
         assert_eq!(report.skipped_entries, 2);
+        assert_eq!(report.written_bytes, 17);
+        assert_eq!(report.warnings, Vec::<String>::new());
         assert!(report.partial);
     }
 }
@@ -184,7 +202,7 @@ mod tests {
 
         // Each entry runs in its own job context, as the per-entry fallback
         // adapters do, so each one's own totals start again at zero.
-        selected_extract_each(&[EntryId(0), EntryId(1), EntryId(2)], &mut options, |_, entry_options| {
+        let report = selected_extract_each(&[EntryId(0), EntryId(1), EntryId(2)], &mut options, |_, entry_options| {
             let token = CancellationToken::new();
             let mut context = JobContext::new(&token, entry_options.event_sink.as_deref_mut().expect("the caller's sink reaches every entry"));
             context.bytes_processed(Some("file"), 10);
@@ -196,5 +214,33 @@ mod tests {
 
         assert!(totals.windows(2).all(|pair| pair[0].0 <= pair[1].0 && pair[0].1 <= pair[1].1), "totals must never go backwards: {totals:?}");
         assert_eq!(totals.last(), Some(&(30, 3)));
+        assert!(!report.partial);
+        assert_eq!(report.written_entries, 0);
+        assert_eq!(report.skipped_entries, 0);
+    }
+
+    #[test]
+    fn selected_extract_each_aggregates_skips_and_warnings_into_partial_result() {
+        let mut options = SelectedExtractOptions::default();
+        let report = selected_extract_each(&[EntryId(0), EntryId(1)], &mut options, |entry_id, _| {
+            if entry_id == EntryId(0) {
+                Ok(ExtractReport {
+                    written_entries: 2,
+                    written_bytes: 11,
+                    partial: true,
+                    warnings: vec!["first entry had degraded metadata".to_owned()],
+                    ..Default::default()
+                })
+            } else {
+                Ok(ExtractReport { written_entries: 1, skipped_entries: 1, written_bytes: 7, partial: true, ..Default::default() })
+            }
+        })
+        .unwrap();
+
+        assert!(report.partial);
+        assert_eq!(report.written_entries, 3);
+        assert_eq!(report.skipped_entries, 1);
+        assert_eq!(report.written_bytes, 18);
+        assert_eq!(report.warnings, ["first entry had degraded metadata"]);
     }
 }
