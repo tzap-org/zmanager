@@ -16,8 +16,8 @@ mod util;
 mod tests;
 
 pub use ops::archive::{
-    cancelJob, clearSensitiveState, closeArchiveSession, detectArchive, extractArchiveSessionEntry, healthcheck, listArchive, listArchiveSession, listFormats,
-    materializePreview, openArchiveSession, planCreate, planExtract, pollJobEvents, startCreate, startExtract, testArchive,
+    bridgeInfo, cancelJob, clearSensitiveState, closeArchiveSession, detectArchive, extractArchiveSessionEntry, healthcheck, listArchive, listArchiveSession,
+    listFormats, materializePreview, openArchiveSession, planCreate, planExtract, pollJobEvents, startCreate, startExtract, testArchive,
 };
 pub use ops::localsend::{
     localsendCancelSend, localsendDiscover, localsendPollEvents, localsendRespondToTransfer, localsendSendFile, localsendSetIdentityDir,
@@ -32,15 +32,15 @@ pub use ops::tzap::{
     tzapPublicMetadataDisplaySummary, tzapPublicMetadataSummary, verifyTzapX509, verifyTzapX509PublicNoKey,
 };
 pub use types::{
-    ArchiveEntry, ArchiveEntryKind, ArchiveFormat, ArchiveSessionCloseRequest, ArchiveSessionCloseResult, ArchiveSessionEntry, ArchiveSessionExtractRequest,
-    ArchiveSessionExtractResult, ArchiveSessionListRequest, ArchiveSessionListResult, ArchiveSessionOpenRequest, ArchiveSessionOpenResult, BridgeError,
-    BridgeSeverity, CancelJobRequest, CancelJobResult, CancelSendRequest, ClearSensitiveStateResult, CreateArchiveFormat, CreatePlanEntry,
-    DetectArchiveRequest, DetectArchiveResult, DeviceInfoDto, DiscoverRequest, ExtractionCollisionPolicy, ExtractionPlanEntry, ExtractionPlanEntryStatus,
-    FormatDescriptor, HealthcheckResult, JobTerminalSummary, ListArchiveRequest, ListArchiveResult, ListFormatsResult, MaterializePreviewRequest,
-    MaterializePreviewResult, MobileJobEvent, MobileJobEventKind, MobileJobKind, MobileJobStatus, PlanCreateRequest, PlanCreateResult, PlanExtractRequest,
-    PlanExtractResult, PollEventsResult, PollJobEventsRequest, PollJobEventsResult, QueuedEvent, RespondToTransferRequest, SendFileRequest, SendFileResult,
-    StartCreateRequest, StartExtractRequest, StartJobResult, StartReceiverRequest, TestArchiveRequest, TestArchiveResult, TransferDecisionKind, TransferFile,
-    TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
+    ArchiveEntry, ArchiveEntryKind, ArchiveFormat, ArchiveJobEvent, ArchiveJobEventKind, ArchiveJobKind, ArchiveJobStatus, ArchiveSessionCloseRequest,
+    ArchiveSessionCloseResult, ArchiveSessionEntry, ArchiveSessionExtractRequest, ArchiveSessionExtractResult, ArchiveSessionListRequest,
+    ArchiveSessionListResult, ArchiveSessionOpenRequest, ArchiveSessionOpenResult, BridgeError, BridgeInfo, BridgeSeverity, CancelJobRequest, CancelJobResult,
+    CancelSendRequest, ClearSensitiveStateResult, CreateArchiveFormat, CreatePlanEntry, DetectArchiveRequest, DetectArchiveResult, DeviceInfoDto,
+    DiscoverRequest, ExtractionCollisionPolicy, ExtractionPlanEntry, ExtractionPlanEntryStatus, FormatDescriptor, HealthcheckResult, JobTerminalSummary,
+    ListArchiveRequest, ListArchiveResult, ListFormatsResult, MaterializePreviewRequest, MaterializePreviewResult, PlanCreateRequest, PlanCreateResult,
+    PlanExtractRequest, PlanExtractResult, PollEventsResult, PollJobEventsRequest, PollJobEventsResult, QueuedEvent, RespondToTransferRequest, SendFileRequest,
+    SendFileResult, StartCreateRequest, StartExtractRequest, StartJobResult, StartReceiverRequest, TestArchiveRequest, TestArchiveResult, TransferDecisionKind,
+    TransferFile, TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
     TzapCertificateInventoryRequest, TzapCertificateInventoryResult, TzapDocumentPayload, TzapDocumentSignRequest, TzapDocumentSignResult,
     TzapDocumentVerifyRequest, TzapDocumentVerifyResult, ZmanagerGuiError,
 };

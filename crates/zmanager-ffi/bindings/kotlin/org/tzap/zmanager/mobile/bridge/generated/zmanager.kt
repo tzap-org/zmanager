@@ -791,24 +791,70 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
-// N.B. the name of the extension is very misleading, since it is 
-// rather `InterfaceTooLargeException`, caused by too many methods 
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
 // in the interface for large crates.
 //
 // By splitting the otherwise huge interface into two parts
-// * UniffiLib 
+// * UniffiLib
 // * IntegrityCheckingUniffiLib (this)
 // we allow for ~2x as many methods in the UniffiLib interface.
-// 
-// The `ffi_uniffi_contract_version` method and all checksum methods are put 
+//
+// The `ffi_uniffi_contract_version` method and all checksum methods are put
 // into `IntegrityCheckingUniffiLib` and these methods are called only once,
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
-    fun uniffi_zmanager_ffi_checksum_func_createtzapselfsignedidentity(
+    fun uniffi_zmanager_ffi_checksum_func_bridgeinfo(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_canceljob(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_clearsensitivestate(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_closearchivesession(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_createtzapselfsignedidentity(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_detectarchive(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_extractarchivesessionentry(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_healthcheck(
 ): Short
@@ -817,6 +863,8 @@ fun uniffi_zmanager_ffi_checksum_func_inspecttzapx509publicnokeysigner(
 fun uniffi_zmanager_ffi_checksum_func_inspecttzapx509signer(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_listarchive(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_listarchivesession(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_listformats(
 ): Short
@@ -837,6 +885,18 @@ fun uniffi_zmanager_ffi_checksum_func_localsendstartreceiver(
 fun uniffi_zmanager_ffi_checksum_func_localsendstopreceiver(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_materializepreview(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_openarchivesession(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_plancreate(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_planextract(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_polljobevents(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_startcreate(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_startextract(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_testarchive(
 ): Short
@@ -860,11 +920,21 @@ fun uniffi_zmanager_ffi_checksum_func_tzappublicmetadatasummary(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_auth_account_url_json(
 ): Short
+fun uniffi_zmanager_ffi_checksum_func_tzap_auth_callback_json(
+): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_auth_forget_json(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_tzap_auth_login_json(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_tzap_auth_status_json(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_tzap_cert_enroll_json(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_cert_renew_json(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_cert_revoke_json(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_tzap_certificate_inventory_json(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_contact_export_json(
 ): Short
@@ -875,6 +945,8 @@ fun uniffi_zmanager_ffi_checksum_func_tzap_contact_list_json(
 fun uniffi_zmanager_ffi_checksum_func_tzap_contact_remove_json(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_device_retire_json(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_tzap_document_verify_json(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_recipient_key_generate_json(
 ): Short
@@ -898,8 +970,8 @@ internal interface UniffiLib : Library {
         internal val INSTANCE: UniffiLib by lazy {
             val componentName = "zmanager"
             // For large crates we prevent `MethodTooLargeException` (see #2340)
-            // N.B. the name of the extension is very misleading, since it is 
-            // rather `InterfaceTooLargeException`, caused by too many methods 
+            // N.B. the name of the extension is very misleading, since it is
+            // rather `InterfaceTooLargeException`, caused by too many methods
             // in the interface for large crates.
             //
             // By splitting the otherwise huge interface into two parts
@@ -907,7 +979,7 @@ internal interface UniffiLib : Library {
             // * IntegrityCheckingUniffiLib
             // And all checksum methods are put into `IntegrityCheckingUniffiLib`
             // we allow for ~2x as many methods in the UniffiLib interface.
-            // 
+            //
             // Thus we first load the library with `loadIndirect` as `IntegrityCheckingUniffiLib`
             // so that we can (optionally!) call `uniffiCheckApiChecksums`...
             loadIndirect<IntegrityCheckingUniffiLib>(componentName)
@@ -922,102 +994,138 @@ internal interface UniffiLib : Library {
             // to trigger this issue, the performance impact is negligible, running on
             // a macOS M1 machine the `loadIndirect` call takes ~50ms.
             val lib = loadIndirect<UniffiLib>(componentName)
-            // No need to check the contract version and checksums, since 
+            // No need to check the contract version and checksums, since
             // we already did that with `IntegrityCheckingUniffiLib` above.
             // Loading of library with integrity check done.
             lib
         }
-        
+
     }
 
     // FFI functions
-    fun uniffi_zmanager_ffi_fn_func_createtzapselfsignedidentity(`identityPath`: RustBuffer.ByValue,`publicCertificatePath`: RustBuffer.ByValue,`commonName`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_zmanager_ffi_fn_func_bridgeinfo(uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_detectarchive(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_canceljob(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_healthcheck(uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_clearsensitivestate(uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_inspecttzapx509publicnokeysigner(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_closearchivesession(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_inspecttzapx509signer(`archivePath`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_createtzapselfsignedidentity(`identityPath`: RustBuffer.ByValue,`publicCertificatePath`: RustBuffer.ByValue,`commonName`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_listarchive(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_detectarchive(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_listformats(uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_extractarchivesessionentry(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_localsendcancelsend(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_healthcheck(uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_inspecttzapx509publicnokeysigner(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_inspecttzapx509signer(`archivePath`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_listarchive(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_listarchivesession(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_listformats(uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_localsendcancelsend(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_localsenddiscover(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsenddiscover(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_localsendpollevents(uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsendpollevents(uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_localsendrespondtotransfer(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsendrespondtotransfer(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_localsendsendfile(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsendsendfile(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_localsendsetidentitydir(`directory`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsendsetidentitydir(`directory`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_localsendstartreceiver(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsendstartreceiver(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_localsendstopreceiver(uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_localsendstopreceiver(uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_materializepreview(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_materializepreview(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_testarchive(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_openarchivesession(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzapauthcallback(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_plancreate(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_planextract(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_polljobevents(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_startcreate(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_startextract(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_testarchive(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_tzapauthcallback(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_tzapauthlogin(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzapauthlogin(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzapauthstatus(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzapauthstatus(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzapcertenroll(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzapcertenroll(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_zmanager_ffi_fn_func_tzapcertificateinventory(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzapcertificateinventory(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzapdocumentsign(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzapdocumentsign(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzapdocumentverify(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzapdocumentverify(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzappublicmetadatadisplaysummary(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzappublicmetadatadisplaysummary(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzappublicmetadatasummary(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzappublicmetadatasummary(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_auth_account_url_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_auth_account_url_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_auth_forget_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_auth_callback_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_cert_renew_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_auth_forget_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_cert_revoke_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_auth_login_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_contact_export_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_auth_status_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_contact_import_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_cert_enroll_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_contact_list_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_cert_renew_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_contact_remove_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_cert_revoke_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_device_retire_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_certificate_inventory_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_recipient_key_generate_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_contact_export_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_recipient_key_remove_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_contact_import_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_tzap_share_create_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_contact_list_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_verifytzapx509(`archivePath`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`trustedCaCerts`: RustBuffer.ByValue,`trustedSystemRoots`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_contact_remove_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_zmanager_ffi_fn_func_verifytzapx509publicnokey(`archivePath`: RustBuffer.ByValue,`trustedCaCerts`: RustBuffer.ByValue,`trustedSystemRoots`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_device_retire_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun ffi_zmanager_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_document_verify_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun ffi_zmanager_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_recipient_key_generate_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun ffi_zmanager_ffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_zmanager_ffi_fn_func_tzap_recipient_key_remove_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_tzap_share_create_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_verifytzapx509(`archivePath`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`trustedCaCerts`: RustBuffer.ByValue,`trustedSystemRoots`: Byte,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_verifytzapx509publicnokey(`archivePath`: RustBuffer.ByValue,`trustedCaCerts`: RustBuffer.ByValue,`trustedSystemRoots`: Byte,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun ffi_zmanager_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun ffi_zmanager_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun ffi_zmanager_ffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun ffi_zmanager_ffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun ffi_zmanager_ffi_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1025,7 +1133,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_u8(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_u8(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Byte
 fun ffi_zmanager_ffi_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1033,7 +1141,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_i8(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_i8(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Byte
 fun ffi_zmanager_ffi_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1041,7 +1149,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_u16(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_u16(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Short
 fun ffi_zmanager_ffi_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1049,7 +1157,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_i16(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_i16(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Short
 fun ffi_zmanager_ffi_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1057,7 +1165,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_u32(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_u32(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Int
 fun ffi_zmanager_ffi_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1065,7 +1173,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_i32(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_i32(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Int
 fun ffi_zmanager_ffi_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1073,7 +1181,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_u64(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_u64(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Long
 fun ffi_zmanager_ffi_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1081,7 +1189,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_i64(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_i64(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Long
 fun ffi_zmanager_ffi_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1089,7 +1197,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_f32(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_f32(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Float
 fun ffi_zmanager_ffi_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1097,7 +1205,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_f64(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_f64(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Double
 fun ffi_zmanager_ffi_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1105,7 +1213,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_pointer(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_pointer(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
 fun ffi_zmanager_ffi_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1113,7 +1221,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_rust_buffer(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_rust_buffer(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun ffi_zmanager_ffi_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1121,7 +1229,7 @@ fun ffi_zmanager_ffi_rust_future_cancel_void(`handle`: Long,
 ): Unit
 fun ffi_zmanager_ffi_rust_future_free_void(`handle`: Long,
 ): Unit
-fun ffi_zmanager_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_zmanager_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 
 }
@@ -1137,10 +1245,25 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_zmanager_ffi_checksum_func_bridgeinfo() != 10647.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_canceljob() != 42499.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_clearsensitivestate() != 62689.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_closearchivesession() != 49129.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_zmanager_ffi_checksum_func_createtzapselfsignedidentity() != 32200.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_detectarchive() != 9520.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_extractarchivesessionentry() != 53568.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_healthcheck() != 6081.toShort()) {
@@ -1153,6 +1276,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_listarchive() != 51788.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_listarchivesession() != 24799.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_listformats() != 4246.toShort()) {
@@ -1183,6 +1309,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_materializepreview() != 28909.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_openarchivesession() != 27088.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_plancreate() != 56403.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_planextract() != 50420.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_polljobevents() != 20889.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_startcreate() != 43846.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_startextract() != 49772.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_testarchive() != 25757.toShort()) {
@@ -1218,13 +1362,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_auth_account_url_json() != 57360.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzap_auth_callback_json() != 65497.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_auth_forget_json() != 58927.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzap_auth_login_json() != 10840.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzap_auth_status_json() != 16972.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzap_cert_enroll_json() != 47168.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_cert_renew_json() != 57002.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_cert_revoke_json() != 40153.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzap_certificate_inventory_json() != 39989.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_contact_export_json() != 37408.toShort()) {
@@ -1240,6 +1399,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_device_retire_json() != 19687.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzap_document_verify_json() != 11931.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_recipient_key_generate_json() != 1528.toShort()) {
@@ -1329,12 +1491,35 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
         }
     }
 
-/** 
+/**
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
  * */
 object NoPointer
+
+/**
+ * @suppress
+ */
+public object FfiConverterUByte: FfiConverter<UByte, Byte> {
+    override fun lift(value: Byte): UByte {
+        return value.toUByte()
+    }
+
+    override fun read(buf: ByteBuffer): UByte {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: UByte): Byte {
+        return value.toByte()
+    }
+
+    override fun allocationSize(value: UByte) = 1UL
+
+    override fun write(value: UByte, buf: ByteBuffer) {
+        buf.put(value.toByte())
+    }
+}
 
 /**
  * @suppress
@@ -1511,15 +1696,15 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 
 data class ArchiveEntry (
-    var `path`: kotlin.String, 
-    var `kind`: ArchiveEntryKind, 
-    var `isDir`: kotlin.Boolean, 
-    var `size`: kotlin.ULong?, 
-    var `compressedSize`: kotlin.ULong?, 
-    var `modifiedAt`: kotlin.String?, 
+    var `path`: kotlin.String,
+    var `kind`: ArchiveEntryKind,
+    var `isDir`: kotlin.Boolean,
+    var `size`: kotlin.ULong?,
+    var `compressedSize`: kotlin.ULong?,
+    var `modifiedAt`: kotlin.String?,
     var `linkTarget`: kotlin.String?
 ) {
-    
+
     companion object
 }
 
@@ -1562,14 +1747,378 @@ public object FfiConverterTypeArchiveEntry: FfiConverterRustBuffer<ArchiveEntry>
 
 
 
+data class ArchiveJobEvent (
+    var `sequence`: kotlin.ULong,
+    var `eventType`: ArchiveJobEventKind,
+    var `jobKind`: ArchiveJobKind?,
+    var `path`: kotlin.String?,
+    var `bytes`: kotlin.ULong?,
+    var `totalBytes`: kotlin.ULong?,
+    var `totalBytesProcessed`: kotlin.ULong?,
+    var `entries`: kotlin.ULong?,
+    var `totalEntries`: kotlin.ULong?,
+    var `message`: kotlin.String?,
+    var `error`: BridgeError?
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveJobEvent: FfiConverterRustBuffer<ArchiveJobEvent> {
+    override fun read(buf: ByteBuffer): ArchiveJobEvent {
+        return ArchiveJobEvent(
+            FfiConverterULong.read(buf),
+            FfiConverterTypeArchiveJobEventKind.read(buf),
+            FfiConverterOptionalTypeArchiveJobKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeBridgeError.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveJobEvent) = (
+            FfiConverterULong.allocationSize(value.`sequence`) +
+            FfiConverterTypeArchiveJobEventKind.allocationSize(value.`eventType`) +
+            FfiConverterOptionalTypeArchiveJobKind.allocationSize(value.`jobKind`) +
+            FfiConverterOptionalString.allocationSize(value.`path`) +
+            FfiConverterOptionalULong.allocationSize(value.`bytes`) +
+            FfiConverterOptionalULong.allocationSize(value.`totalBytes`) +
+            FfiConverterOptionalULong.allocationSize(value.`totalBytesProcessed`) +
+            FfiConverterOptionalULong.allocationSize(value.`entries`) +
+            FfiConverterOptionalULong.allocationSize(value.`totalEntries`) +
+            FfiConverterOptionalString.allocationSize(value.`message`) +
+            FfiConverterOptionalTypeBridgeError.allocationSize(value.`error`)
+    )
+
+    override fun write(value: ArchiveJobEvent, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`sequence`, buf)
+            FfiConverterTypeArchiveJobEventKind.write(value.`eventType`, buf)
+            FfiConverterOptionalTypeArchiveJobKind.write(value.`jobKind`, buf)
+            FfiConverterOptionalString.write(value.`path`, buf)
+            FfiConverterOptionalULong.write(value.`bytes`, buf)
+            FfiConverterOptionalULong.write(value.`totalBytes`, buf)
+            FfiConverterOptionalULong.write(value.`totalBytesProcessed`, buf)
+            FfiConverterOptionalULong.write(value.`entries`, buf)
+            FfiConverterOptionalULong.write(value.`totalEntries`, buf)
+            FfiConverterOptionalString.write(value.`message`, buf)
+            FfiConverterOptionalTypeBridgeError.write(value.`error`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionCloseRequest (
+    var `sessionId`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionCloseRequest: FfiConverterRustBuffer<ArchiveSessionCloseRequest> {
+    override fun read(buf: ByteBuffer): ArchiveSessionCloseRequest {
+        return ArchiveSessionCloseRequest(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionCloseRequest) = (
+            FfiConverterString.allocationSize(value.`sessionId`)
+    )
+
+    override fun write(value: ArchiveSessionCloseRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionCloseResult (
+    var `sessionId`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionCloseResult: FfiConverterRustBuffer<ArchiveSessionCloseResult> {
+    override fun read(buf: ByteBuffer): ArchiveSessionCloseResult {
+        return ArchiveSessionCloseResult(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionCloseResult) = (
+            FfiConverterString.allocationSize(value.`sessionId`)
+    )
+
+    override fun write(value: ArchiveSessionCloseResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionEntry (
+    var `entryId`: kotlin.ULong,
+    var `path`: kotlin.String,
+    var `kind`: ArchiveEntryKind,
+    var `size`: kotlin.ULong?
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionEntry: FfiConverterRustBuffer<ArchiveSessionEntry> {
+    override fun read(buf: ByteBuffer): ArchiveSessionEntry {
+        return ArchiveSessionEntry(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeArchiveEntryKind.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionEntry) = (
+            FfiConverterULong.allocationSize(value.`entryId`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterTypeArchiveEntryKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalULong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: ArchiveSessionEntry, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`entryId`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterTypeArchiveEntryKind.write(value.`kind`, buf)
+            FfiConverterOptionalULong.write(value.`size`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionExtractRequest (
+    var `sessionId`: kotlin.String,
+    var `entryId`: kotlin.ULong,
+    var `destinationRoot`: kotlin.String,
+    var `collisionPolicy`: ExtractionCollisionPolicy
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionExtractRequest: FfiConverterRustBuffer<ArchiveSessionExtractRequest> {
+    override fun read(buf: ByteBuffer): ArchiveSessionExtractRequest {
+        return ArchiveSessionExtractRequest(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeExtractionCollisionPolicy.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionExtractRequest) = (
+            FfiConverterString.allocationSize(value.`sessionId`) +
+            FfiConverterULong.allocationSize(value.`entryId`) +
+            FfiConverterString.allocationSize(value.`destinationRoot`) +
+            FfiConverterTypeExtractionCollisionPolicy.allocationSize(value.`collisionPolicy`)
+    )
+
+    override fun write(value: ArchiveSessionExtractRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+            FfiConverterULong.write(value.`entryId`, buf)
+            FfiConverterString.write(value.`destinationRoot`, buf)
+            FfiConverterTypeExtractionCollisionPolicy.write(value.`collisionPolicy`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionExtractResult (
+    var `sessionId`: kotlin.String,
+    var `entryId`: kotlin.ULong,
+    var `writtenBytes`: kotlin.ULong,
+    var `warnings`: List<BridgeError>
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionExtractResult: FfiConverterRustBuffer<ArchiveSessionExtractResult> {
+    override fun read(buf: ByteBuffer): ArchiveSessionExtractResult {
+        return ArchiveSessionExtractResult(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeBridgeError.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionExtractResult) = (
+            FfiConverterString.allocationSize(value.`sessionId`) +
+            FfiConverterULong.allocationSize(value.`entryId`) +
+            FfiConverterULong.allocationSize(value.`writtenBytes`) +
+            FfiConverterSequenceTypeBridgeError.allocationSize(value.`warnings`)
+    )
+
+    override fun write(value: ArchiveSessionExtractResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+            FfiConverterULong.write(value.`entryId`, buf)
+            FfiConverterULong.write(value.`writtenBytes`, buf)
+            FfiConverterSequenceTypeBridgeError.write(value.`warnings`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionListRequest (
+    var `sessionId`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionListRequest: FfiConverterRustBuffer<ArchiveSessionListRequest> {
+    override fun read(buf: ByteBuffer): ArchiveSessionListRequest {
+        return ArchiveSessionListRequest(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionListRequest) = (
+            FfiConverterString.allocationSize(value.`sessionId`)
+    )
+
+    override fun write(value: ArchiveSessionListRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionListResult (
+    var `sessionId`: kotlin.String,
+    var `entries`: List<ArchiveSessionEntry>
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionListResult: FfiConverterRustBuffer<ArchiveSessionListResult> {
+    override fun read(buf: ByteBuffer): ArchiveSessionListResult {
+        return ArchiveSessionListResult(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeArchiveSessionEntry.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionListResult) = (
+            FfiConverterString.allocationSize(value.`sessionId`) +
+            FfiConverterSequenceTypeArchiveSessionEntry.allocationSize(value.`entries`)
+    )
+
+    override fun write(value: ArchiveSessionListResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+            FfiConverterSequenceTypeArchiveSessionEntry.write(value.`entries`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionOpenRequest (
+    var `archivePath`: kotlin.String,
+    var `password`: kotlin.String?
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionOpenRequest: FfiConverterRustBuffer<ArchiveSessionOpenRequest> {
+    override fun read(buf: ByteBuffer): ArchiveSessionOpenRequest {
+        return ArchiveSessionOpenRequest(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionOpenRequest) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterOptionalString.allocationSize(value.`password`)
+    )
+
+    override fun write(value: ArchiveSessionOpenRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterOptionalString.write(value.`password`, buf)
+    }
+}
+
+
+
+data class ArchiveSessionOpenResult (
+    var `sessionId`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveSessionOpenResult: FfiConverterRustBuffer<ArchiveSessionOpenResult> {
+    override fun read(buf: ByteBuffer): ArchiveSessionOpenResult {
+        return ArchiveSessionOpenResult(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveSessionOpenResult) = (
+            FfiConverterString.allocationSize(value.`sessionId`)
+    )
+
+    override fun write(value: ArchiveSessionOpenResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sessionId`, buf)
+    }
+}
+
+
+
 data class BridgeError (
-    var `code`: kotlin.String, 
-    var `message`: kotlin.String, 
-    var `recoveryHint`: kotlin.String?, 
-    var `severity`: BridgeSeverity, 
+    var `code`: kotlin.String,
+    var `message`: kotlin.String,
+    var `recoveryHint`: kotlin.String?,
+    var `severity`: BridgeSeverity,
     var `retryable`: kotlin.Boolean
 ) {
-    
+
     companion object
 }
 
@@ -1606,10 +2155,114 @@ public object FfiConverterTypeBridgeError: FfiConverterRustBuffer<BridgeError> {
 
 
 
+data class BridgeInfo (
+    var `apiMajor`: kotlin.UInt,
+    var `apiMinor`: kotlin.UInt,
+    var `buildVersion`: kotlin.String,
+    var `capabilities`: List<kotlin.String>
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBridgeInfo: FfiConverterRustBuffer<BridgeInfo> {
+    override fun read(buf: ByteBuffer): BridgeInfo {
+        return BridgeInfo(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BridgeInfo) = (
+            FfiConverterUInt.allocationSize(value.`apiMajor`) +
+            FfiConverterUInt.allocationSize(value.`apiMinor`) +
+            FfiConverterString.allocationSize(value.`buildVersion`) +
+            FfiConverterSequenceString.allocationSize(value.`capabilities`)
+    )
+
+    override fun write(value: BridgeInfo, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`apiMajor`, buf)
+            FfiConverterUInt.write(value.`apiMinor`, buf)
+            FfiConverterString.write(value.`buildVersion`, buf)
+            FfiConverterSequenceString.write(value.`capabilities`, buf)
+    }
+}
+
+
+
+data class CancelJobRequest (
+    var `jobId`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCancelJobRequest: FfiConverterRustBuffer<CancelJobRequest> {
+    override fun read(buf: ByteBuffer): CancelJobRequest {
+        return CancelJobRequest(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CancelJobRequest) = (
+            FfiConverterString.allocationSize(value.`jobId`)
+    )
+
+    override fun write(value: CancelJobRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`jobId`, buf)
+    }
+}
+
+
+
+data class CancelJobResult (
+    var `jobId`: kotlin.String,
+    var `status`: ArchiveJobStatus,
+    var `cancelRequested`: kotlin.Boolean
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCancelJobResult: FfiConverterRustBuffer<CancelJobResult> {
+    override fun read(buf: ByteBuffer): CancelJobResult {
+        return CancelJobResult(
+            FfiConverterString.read(buf),
+            FfiConverterTypeArchiveJobStatus.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CancelJobResult) = (
+            FfiConverterString.allocationSize(value.`jobId`) +
+            FfiConverterTypeArchiveJobStatus.allocationSize(value.`status`) +
+            FfiConverterBoolean.allocationSize(value.`cancelRequested`)
+    )
+
+    override fun write(value: CancelJobResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`jobId`, buf)
+            FfiConverterTypeArchiveJobStatus.write(value.`status`, buf)
+            FfiConverterBoolean.write(value.`cancelRequested`, buf)
+    }
+}
+
+
+
 data class CancelSendRequest (
     var `sendId`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -1634,10 +2287,86 @@ public object FfiConverterTypeCancelSendRequest: FfiConverterRustBuffer<CancelSe
 
 
 
+data class ClearSensitiveStateResult (
+    var `clearedTerminalJobs`: kotlin.ULong,
+    var `cancelRequestedJobs`: kotlin.ULong,
+    var `retainedActiveJobs`: kotlin.ULong
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClearSensitiveStateResult: FfiConverterRustBuffer<ClearSensitiveStateResult> {
+    override fun read(buf: ByteBuffer): ClearSensitiveStateResult {
+        return ClearSensitiveStateResult(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClearSensitiveStateResult) = (
+            FfiConverterULong.allocationSize(value.`clearedTerminalJobs`) +
+            FfiConverterULong.allocationSize(value.`cancelRequestedJobs`) +
+            FfiConverterULong.allocationSize(value.`retainedActiveJobs`)
+    )
+
+    override fun write(value: ClearSensitiveStateResult, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`clearedTerminalJobs`, buf)
+            FfiConverterULong.write(value.`cancelRequestedJobs`, buf)
+            FfiConverterULong.write(value.`retainedActiveJobs`, buf)
+    }
+}
+
+
+
+data class CreatePlanEntry (
+    var `archivePath`: kotlin.String,
+    var `sourcePath`: kotlin.String,
+    var `kind`: ArchiveEntryKind,
+    var `size`: kotlin.ULong
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCreatePlanEntry: FfiConverterRustBuffer<CreatePlanEntry> {
+    override fun read(buf: ByteBuffer): CreatePlanEntry {
+        return CreatePlanEntry(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeArchiveEntryKind.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CreatePlanEntry) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterString.allocationSize(value.`sourcePath`) +
+            FfiConverterTypeArchiveEntryKind.allocationSize(value.`kind`) +
+            FfiConverterULong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: CreatePlanEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterString.write(value.`sourcePath`, buf)
+            FfiConverterTypeArchiveEntryKind.write(value.`kind`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+    }
+}
+
+
+
 data class DetectArchiveRequest (
     var `archivePath`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -1663,17 +2392,17 @@ public object FfiConverterTypeDetectArchiveRequest: FfiConverterRustBuffer<Detec
 
 
 data class DetectArchiveResult (
-    var `archivePath`: kotlin.String, 
-    var `format`: ArchiveFormat, 
-    var `formatLabel`: kotlin.String, 
-    var `exists`: kotlin.Boolean, 
-    var `isFile`: kotlin.Boolean, 
-    var `canList`: kotlin.Boolean, 
-    var `canExtract`: kotlin.Boolean, 
-    var `canCreate`: kotlin.Boolean, 
+    var `archivePath`: kotlin.String,
+    var `format`: ArchiveFormat,
+    var `formatLabel`: kotlin.String,
+    var `exists`: kotlin.Boolean,
+    var `isFile`: kotlin.Boolean,
+    var `canList`: kotlin.Boolean,
+    var `canExtract`: kotlin.Boolean,
+    var `canCreate`: kotlin.Boolean,
     var `warnings`: List<BridgeError>
 ) {
-    
+
     companion object
 }
 
@@ -1723,15 +2452,15 @@ public object FfiConverterTypeDetectArchiveResult: FfiConverterRustBuffer<Detect
 
 
 data class DeviceInfoDto (
-    var `alias`: kotlin.String, 
-    var `fingerprint`: kotlin.String, 
-    var `port`: kotlin.UShort, 
-    var `protocol`: kotlin.String, 
-    var `ip`: kotlin.String?, 
-    var `deviceModel`: kotlin.String?, 
+    var `alias`: kotlin.String,
+    var `fingerprint`: kotlin.String,
+    var `port`: kotlin.UShort,
+    var `protocol`: kotlin.String,
+    var `ip`: kotlin.String?,
+    var `deviceModel`: kotlin.String?,
     var `lastSeenUnixSeconds`: kotlin.ULong?
 ) {
-    
+
     companion object
 }
 
@@ -1775,13 +2504,13 @@ public object FfiConverterTypeDeviceInfoDto: FfiConverterRustBuffer<DeviceInfoDt
 
 
 data class DiscoverRequest (
-    var `alias`: kotlin.String, 
-    var `port`: kotlin.UShort, 
-    var `https`: kotlin.Boolean, 
-    var `timeoutMs`: kotlin.ULong, 
+    var `alias`: kotlin.String,
+    var `port`: kotlin.UShort,
+    var `https`: kotlin.Boolean,
+    var `timeoutMs`: kotlin.ULong,
     var `interfaceIps`: List<kotlin.String>
 ) {
-    
+
     companion object
 }
 
@@ -1818,20 +2547,80 @@ public object FfiConverterTypeDiscoverRequest: FfiConverterRustBuffer<DiscoverRe
 
 
 
+data class ExtractionPlanEntry (
+    var `archivePath`: kotlin.String,
+    var `normalizedPath`: kotlin.String?,
+    var `destinationPath`: kotlin.String?,
+    var `kind`: ArchiveEntryKind,
+    var `status`: ExtractionPlanEntryStatus,
+    var `reason`: kotlin.String?,
+    var `size`: kotlin.ULong?,
+    var `compressedSize`: kotlin.ULong?,
+    var `replaceExisting`: kotlin.Boolean
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeExtractionPlanEntry: FfiConverterRustBuffer<ExtractionPlanEntry> {
+    override fun read(buf: ByteBuffer): ExtractionPlanEntry {
+        return ExtractionPlanEntry(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeArchiveEntryKind.read(buf),
+            FfiConverterTypeExtractionPlanEntryStatus.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ExtractionPlanEntry) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterOptionalString.allocationSize(value.`normalizedPath`) +
+            FfiConverterOptionalString.allocationSize(value.`destinationPath`) +
+            FfiConverterTypeArchiveEntryKind.allocationSize(value.`kind`) +
+            FfiConverterTypeExtractionPlanEntryStatus.allocationSize(value.`status`) +
+            FfiConverterOptionalString.allocationSize(value.`reason`) +
+            FfiConverterOptionalULong.allocationSize(value.`size`) +
+            FfiConverterOptionalULong.allocationSize(value.`compressedSize`) +
+            FfiConverterBoolean.allocationSize(value.`replaceExisting`)
+    )
+
+    override fun write(value: ExtractionPlanEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterOptionalString.write(value.`normalizedPath`, buf)
+            FfiConverterOptionalString.write(value.`destinationPath`, buf)
+            FfiConverterTypeArchiveEntryKind.write(value.`kind`, buf)
+            FfiConverterTypeExtractionPlanEntryStatus.write(value.`status`, buf)
+            FfiConverterOptionalString.write(value.`reason`, buf)
+            FfiConverterOptionalULong.write(value.`size`, buf)
+            FfiConverterOptionalULong.write(value.`compressedSize`, buf)
+            FfiConverterBoolean.write(value.`replaceExisting`, buf)
+    }
+}
+
+
+
 data class FormatDescriptor (
-    var `kind`: kotlin.String, 
-    var `label`: kotlin.String, 
-    var `extensions`: List<kotlin.String>, 
-    var `canList`: kotlin.Boolean, 
-    var `canExtract`: kotlin.Boolean, 
-    var `canCreate`: kotlin.Boolean, 
-    var `recognized`: kotlin.Boolean, 
-    var `platformAvailable`: kotlin.Boolean, 
-    var `unavailableReason`: kotlin.String?, 
-    var `sourceAccess`: kotlin.String?, 
+    var `kind`: kotlin.String,
+    var `label`: kotlin.String,
+    var `extensions`: List<kotlin.String>,
+    var `canList`: kotlin.Boolean,
+    var `canExtract`: kotlin.Boolean,
+    var `canCreate`: kotlin.Boolean,
+    var `recognized`: kotlin.Boolean,
+    var `platformAvailable`: kotlin.Boolean,
+    var `unavailableReason`: kotlin.String?,
+    var `sourceAccess`: kotlin.String?,
     var `encryptionSupported`: kotlin.Boolean
 ) {
-    
+
     companion object
 }
 
@@ -1887,13 +2676,13 @@ public object FfiConverterTypeFormatDescriptor: FfiConverterRustBuffer<FormatDes
 
 
 data class HealthcheckResult (
-    var `status`: kotlin.String, 
-    var `engine`: kotlin.String, 
-    var `version`: kotlin.String, 
-    var `ready`: kotlin.Boolean, 
+    var `status`: kotlin.String,
+    var `engine`: kotlin.String,
+    var `version`: kotlin.String,
+    var `ready`: kotlin.Boolean,
     var `summary`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -1930,11 +2719,83 @@ public object FfiConverterTypeHealthcheckResult: FfiConverterRustBuffer<Healthch
 
 
 
+data class JobTerminalSummary (
+    var `writtenEntries`: kotlin.ULong,
+    var `skippedEntries`: kotlin.ULong?,
+    var `partial`: kotlin.Boolean,
+    var `writtenBytes`: kotlin.ULong,
+    var `encrypted`: kotlin.Boolean?,
+    var `volumeSize`: kotlin.ULong?,
+    var `volumeCount`: kotlin.ULong?,
+    var `outputPaths`: List<kotlin.String>,
+    var `verified`: kotlin.Boolean?,
+    var `verifiedEntries`: kotlin.ULong?,
+    var `verifiedBytes`: kotlin.ULong?,
+    var `warnings`: List<BridgeError>
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJobTerminalSummary: FfiConverterRustBuffer<JobTerminalSummary> {
+    override fun read(buf: ByteBuffer): JobTerminalSummary {
+        return JobTerminalSummary(
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterSequenceTypeBridgeError.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: JobTerminalSummary) = (
+            FfiConverterULong.allocationSize(value.`writtenEntries`) +
+            FfiConverterOptionalULong.allocationSize(value.`skippedEntries`) +
+            FfiConverterBoolean.allocationSize(value.`partial`) +
+            FfiConverterULong.allocationSize(value.`writtenBytes`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`encrypted`) +
+            FfiConverterOptionalULong.allocationSize(value.`volumeSize`) +
+            FfiConverterOptionalULong.allocationSize(value.`volumeCount`) +
+            FfiConverterSequenceString.allocationSize(value.`outputPaths`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`verified`) +
+            FfiConverterOptionalULong.allocationSize(value.`verifiedEntries`) +
+            FfiConverterOptionalULong.allocationSize(value.`verifiedBytes`) +
+            FfiConverterSequenceTypeBridgeError.allocationSize(value.`warnings`)
+    )
+
+    override fun write(value: JobTerminalSummary, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`writtenEntries`, buf)
+            FfiConverterOptionalULong.write(value.`skippedEntries`, buf)
+            FfiConverterBoolean.write(value.`partial`, buf)
+            FfiConverterULong.write(value.`writtenBytes`, buf)
+            FfiConverterOptionalBoolean.write(value.`encrypted`, buf)
+            FfiConverterOptionalULong.write(value.`volumeSize`, buf)
+            FfiConverterOptionalULong.write(value.`volumeCount`, buf)
+            FfiConverterSequenceString.write(value.`outputPaths`, buf)
+            FfiConverterOptionalBoolean.write(value.`verified`, buf)
+            FfiConverterOptionalULong.write(value.`verifiedEntries`, buf)
+            FfiConverterOptionalULong.write(value.`verifiedBytes`, buf)
+            FfiConverterSequenceTypeBridgeError.write(value.`warnings`, buf)
+    }
+}
+
+
+
 data class ListArchiveRequest (
-    var `archivePath`: kotlin.String, 
+    var `archivePath`: kotlin.String,
     var `password`: kotlin.String?
 ) {
-    
+
     companion object
 }
 
@@ -1963,15 +2824,15 @@ public object FfiConverterTypeListArchiveRequest: FfiConverterRustBuffer<ListArc
 
 
 data class ListArchiveResult (
-    var `archivePath`: kotlin.String, 
-    var `format`: ArchiveFormat, 
-    var `formatLabel`: kotlin.String, 
-    var `entries`: List<ArchiveEntry>, 
-    var `entryCount`: kotlin.ULong, 
-    var `totalSize`: kotlin.ULong?, 
+    var `archivePath`: kotlin.String,
+    var `format`: ArchiveFormat,
+    var `formatLabel`: kotlin.String,
+    var `entries`: List<ArchiveEntry>,
+    var `entryCount`: kotlin.ULong,
+    var `totalSize`: kotlin.ULong?,
     var `warnings`: List<BridgeError>
 ) {
-    
+
     companion object
 }
 
@@ -2017,7 +2878,7 @@ public object FfiConverterTypeListArchiveResult: FfiConverterRustBuffer<ListArch
 data class ListFormatsResult (
     var `formats`: List<FormatDescriptor>
 ) {
-    
+
     companion object
 }
 
@@ -2043,12 +2904,12 @@ public object FfiConverterTypeListFormatsResult: FfiConverterRustBuffer<ListForm
 
 
 data class MaterializePreviewRequest (
-    var `archivePath`: kotlin.String, 
-    var `entryPath`: kotlin.String, 
-    var `password`: kotlin.String?, 
+    var `archivePath`: kotlin.String,
+    var `entryPath`: kotlin.String,
+    var `password`: kotlin.String?,
     var `stripComponents`: kotlin.ULong
 ) {
-    
+
     companion object
 }
 
@@ -2083,14 +2944,14 @@ public object FfiConverterTypeMaterializePreviewRequest: FfiConverterRustBuffer<
 
 
 data class MaterializePreviewResult (
-    var `archivePath`: kotlin.String, 
-    var `entryPath`: kotlin.String, 
-    var `cleanupRoot`: kotlin.String, 
-    var `previewPath`: kotlin.String, 
-    var `writtenBytes`: kotlin.ULong, 
+    var `archivePath`: kotlin.String,
+    var `entryPath`: kotlin.String,
+    var `cleanupRoot`: kotlin.String,
+    var `previewPath`: kotlin.String,
+    var `writtenBytes`: kotlin.ULong,
     var `warnings`: List<BridgeError>
 ) {
-    
+
     companion object
 }
 
@@ -2130,10 +2991,286 @@ public object FfiConverterTypeMaterializePreviewResult: FfiConverterRustBuffer<M
 
 
 
+data class PlanCreateRequest (
+    var `sourcePaths`: List<kotlin.String>,
+    var `destinationArchivePath`: kotlin.String,
+    var `format`: CreateArchiveFormat,
+    var `password`: kotlin.String?,
+    var `preserveMetadata`: kotlin.Boolean,
+    var `replaceExisting`: kotlin.Boolean,
+    var `cleanSource`: kotlin.Boolean,
+    var `verifyAfterCreate`: kotlin.Boolean
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlanCreateRequest: FfiConverterRustBuffer<PlanCreateRequest> {
+    override fun read(buf: ByteBuffer): PlanCreateRequest {
+        return PlanCreateRequest(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCreateArchiveFormat.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlanCreateRequest) = (
+            FfiConverterSequenceString.allocationSize(value.`sourcePaths`) +
+            FfiConverterString.allocationSize(value.`destinationArchivePath`) +
+            FfiConverterTypeCreateArchiveFormat.allocationSize(value.`format`) +
+            FfiConverterOptionalString.allocationSize(value.`password`) +
+            FfiConverterBoolean.allocationSize(value.`preserveMetadata`) +
+            FfiConverterBoolean.allocationSize(value.`replaceExisting`) +
+            FfiConverterBoolean.allocationSize(value.`cleanSource`) +
+            FfiConverterBoolean.allocationSize(value.`verifyAfterCreate`)
+    )
+
+    override fun write(value: PlanCreateRequest, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`sourcePaths`, buf)
+            FfiConverterString.write(value.`destinationArchivePath`, buf)
+            FfiConverterTypeCreateArchiveFormat.write(value.`format`, buf)
+            FfiConverterOptionalString.write(value.`password`, buf)
+            FfiConverterBoolean.write(value.`preserveMetadata`, buf)
+            FfiConverterBoolean.write(value.`replaceExisting`, buf)
+            FfiConverterBoolean.write(value.`cleanSource`, buf)
+            FfiConverterBoolean.write(value.`verifyAfterCreate`, buf)
+    }
+}
+
+
+
+data class PlanCreateResult (
+    var `sourcePaths`: List<kotlin.String>,
+    var `destinationArchivePath`: kotlin.String,
+    var `format`: CreateArchiveFormat,
+    var `formatLabel`: kotlin.String,
+    var `entries`: List<CreatePlanEntry>,
+    var `totalEntries`: kotlin.ULong,
+    var `totalBytes`: kotlin.ULong,
+    var `excludedEntries`: kotlin.ULong,
+    var `excludedBytes`: kotlin.ULong,
+    var `outputExists`: kotlin.Boolean,
+    var `replaceExisting`: kotlin.Boolean,
+    var `encrypted`: kotlin.Boolean,
+    var `preserveMetadata`: kotlin.Boolean,
+    var `cleanSource`: kotlin.Boolean,
+    var `verifyAfterCreate`: kotlin.Boolean,
+    var `verifySupported`: kotlin.Boolean,
+    var `canStart`: kotlin.Boolean,
+    var `warnings`: List<BridgeError>
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlanCreateResult: FfiConverterRustBuffer<PlanCreateResult> {
+    override fun read(buf: ByteBuffer): PlanCreateResult {
+        return PlanCreateResult(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCreateArchiveFormat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeCreatePlanEntry.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeBridgeError.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlanCreateResult) = (
+            FfiConverterSequenceString.allocationSize(value.`sourcePaths`) +
+            FfiConverterString.allocationSize(value.`destinationArchivePath`) +
+            FfiConverterTypeCreateArchiveFormat.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`formatLabel`) +
+            FfiConverterSequenceTypeCreatePlanEntry.allocationSize(value.`entries`) +
+            FfiConverterULong.allocationSize(value.`totalEntries`) +
+            FfiConverterULong.allocationSize(value.`totalBytes`) +
+            FfiConverterULong.allocationSize(value.`excludedEntries`) +
+            FfiConverterULong.allocationSize(value.`excludedBytes`) +
+            FfiConverterBoolean.allocationSize(value.`outputExists`) +
+            FfiConverterBoolean.allocationSize(value.`replaceExisting`) +
+            FfiConverterBoolean.allocationSize(value.`encrypted`) +
+            FfiConverterBoolean.allocationSize(value.`preserveMetadata`) +
+            FfiConverterBoolean.allocationSize(value.`cleanSource`) +
+            FfiConverterBoolean.allocationSize(value.`verifyAfterCreate`) +
+            FfiConverterBoolean.allocationSize(value.`verifySupported`) +
+            FfiConverterBoolean.allocationSize(value.`canStart`) +
+            FfiConverterSequenceTypeBridgeError.allocationSize(value.`warnings`)
+    )
+
+    override fun write(value: PlanCreateResult, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`sourcePaths`, buf)
+            FfiConverterString.write(value.`destinationArchivePath`, buf)
+            FfiConverterTypeCreateArchiveFormat.write(value.`format`, buf)
+            FfiConverterString.write(value.`formatLabel`, buf)
+            FfiConverterSequenceTypeCreatePlanEntry.write(value.`entries`, buf)
+            FfiConverterULong.write(value.`totalEntries`, buf)
+            FfiConverterULong.write(value.`totalBytes`, buf)
+            FfiConverterULong.write(value.`excludedEntries`, buf)
+            FfiConverterULong.write(value.`excludedBytes`, buf)
+            FfiConverterBoolean.write(value.`outputExists`, buf)
+            FfiConverterBoolean.write(value.`replaceExisting`, buf)
+            FfiConverterBoolean.write(value.`encrypted`, buf)
+            FfiConverterBoolean.write(value.`preserveMetadata`, buf)
+            FfiConverterBoolean.write(value.`cleanSource`, buf)
+            FfiConverterBoolean.write(value.`verifyAfterCreate`, buf)
+            FfiConverterBoolean.write(value.`verifySupported`, buf)
+            FfiConverterBoolean.write(value.`canStart`, buf)
+            FfiConverterSequenceTypeBridgeError.write(value.`warnings`, buf)
+    }
+}
+
+
+
+data class PlanExtractRequest (
+    var `archivePath`: kotlin.String,
+    var `destinationRoot`: kotlin.String,
+    var `password`: kotlin.String?,
+    var `selectedPaths`: List<kotlin.String>,
+    var `stripComponents`: kotlin.ULong,
+    var `collisionPolicy`: ExtractionCollisionPolicy
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlanExtractRequest: FfiConverterRustBuffer<PlanExtractRequest> {
+    override fun read(buf: ByteBuffer): PlanExtractRequest {
+        return PlanExtractRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterTypeExtractionCollisionPolicy.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlanExtractRequest) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterString.allocationSize(value.`destinationRoot`) +
+            FfiConverterOptionalString.allocationSize(value.`password`) +
+            FfiConverterSequenceString.allocationSize(value.`selectedPaths`) +
+            FfiConverterULong.allocationSize(value.`stripComponents`) +
+            FfiConverterTypeExtractionCollisionPolicy.allocationSize(value.`collisionPolicy`)
+    )
+
+    override fun write(value: PlanExtractRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterString.write(value.`destinationRoot`, buf)
+            FfiConverterOptionalString.write(value.`password`, buf)
+            FfiConverterSequenceString.write(value.`selectedPaths`, buf)
+            FfiConverterULong.write(value.`stripComponents`, buf)
+            FfiConverterTypeExtractionCollisionPolicy.write(value.`collisionPolicy`, buf)
+    }
+}
+
+
+
+data class PlanExtractResult (
+    var `archivePath`: kotlin.String,
+    var `destinationRoot`: kotlin.String,
+    var `format`: ArchiveFormat,
+    var `formatLabel`: kotlin.String,
+    var `entries`: List<ExtractionPlanEntry>,
+    var `totalEntries`: kotlin.ULong,
+    var `writableEntries`: kotlin.ULong,
+    var `skippedEntries`: kotlin.ULong,
+    var `blockedEntries`: kotlin.ULong,
+    var `estimatedBytes`: kotlin.ULong?,
+    var `canStart`: kotlin.Boolean,
+    var `warnings`: List<BridgeError>,
+    var `planToken`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlanExtractResult: FfiConverterRustBuffer<PlanExtractResult> {
+    override fun read(buf: ByteBuffer): PlanExtractResult {
+        return PlanExtractResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeArchiveFormat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeExtractionPlanEntry.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeBridgeError.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlanExtractResult) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterString.allocationSize(value.`destinationRoot`) +
+            FfiConverterTypeArchiveFormat.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`formatLabel`) +
+            FfiConverterSequenceTypeExtractionPlanEntry.allocationSize(value.`entries`) +
+            FfiConverterULong.allocationSize(value.`totalEntries`) +
+            FfiConverterULong.allocationSize(value.`writableEntries`) +
+            FfiConverterULong.allocationSize(value.`skippedEntries`) +
+            FfiConverterULong.allocationSize(value.`blockedEntries`) +
+            FfiConverterOptionalULong.allocationSize(value.`estimatedBytes`) +
+            FfiConverterBoolean.allocationSize(value.`canStart`) +
+            FfiConverterSequenceTypeBridgeError.allocationSize(value.`warnings`) +
+            FfiConverterString.allocationSize(value.`planToken`)
+    )
+
+    override fun write(value: PlanExtractResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterString.write(value.`destinationRoot`, buf)
+            FfiConverterTypeArchiveFormat.write(value.`format`, buf)
+            FfiConverterString.write(value.`formatLabel`, buf)
+            FfiConverterSequenceTypeExtractionPlanEntry.write(value.`entries`, buf)
+            FfiConverterULong.write(value.`totalEntries`, buf)
+            FfiConverterULong.write(value.`writableEntries`, buf)
+            FfiConverterULong.write(value.`skippedEntries`, buf)
+            FfiConverterULong.write(value.`blockedEntries`, buf)
+            FfiConverterOptionalULong.write(value.`estimatedBytes`, buf)
+            FfiConverterBoolean.write(value.`canStart`, buf)
+            FfiConverterSequenceTypeBridgeError.write(value.`warnings`, buf)
+            FfiConverterString.write(value.`planToken`, buf)
+    }
+}
+
+
+
 data class PollEventsResult (
     var `events`: List<QueuedEvent>
 ) {
-    
+
     companion object
 }
 
@@ -2158,13 +3295,101 @@ public object FfiConverterTypePollEventsResult: FfiConverterRustBuffer<PollEvent
 
 
 
+data class PollJobEventsRequest (
+    var `jobId`: kotlin.String,
+    var `cursor`: kotlin.ULong
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePollJobEventsRequest: FfiConverterRustBuffer<PollJobEventsRequest> {
+    override fun read(buf: ByteBuffer): PollJobEventsRequest {
+        return PollJobEventsRequest(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PollJobEventsRequest) = (
+            FfiConverterString.allocationSize(value.`jobId`) +
+            FfiConverterULong.allocationSize(value.`cursor`)
+    )
+
+    override fun write(value: PollJobEventsRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`jobId`, buf)
+            FfiConverterULong.write(value.`cursor`, buf)
+    }
+}
+
+
+
+data class PollJobEventsResult (
+    var `jobId`: kotlin.String,
+    var `kind`: ArchiveJobKind,
+    var `status`: ArchiveJobStatus,
+    var `events`: List<ArchiveJobEvent>,
+    var `nextCursor`: kotlin.ULong,
+    var `minRetainedSequence`: kotlin.ULong,
+    var `isTerminal`: kotlin.Boolean,
+    var `terminalSummary`: JobTerminalSummary?
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePollJobEventsResult: FfiConverterRustBuffer<PollJobEventsResult> {
+    override fun read(buf: ByteBuffer): PollJobEventsResult {
+        return PollJobEventsResult(
+            FfiConverterString.read(buf),
+            FfiConverterTypeArchiveJobKind.read(buf),
+            FfiConverterTypeArchiveJobStatus.read(buf),
+            FfiConverterSequenceTypeArchiveJobEvent.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeJobTerminalSummary.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PollJobEventsResult) = (
+            FfiConverterString.allocationSize(value.`jobId`) +
+            FfiConverterTypeArchiveJobKind.allocationSize(value.`kind`) +
+            FfiConverterTypeArchiveJobStatus.allocationSize(value.`status`) +
+            FfiConverterSequenceTypeArchiveJobEvent.allocationSize(value.`events`) +
+            FfiConverterULong.allocationSize(value.`nextCursor`) +
+            FfiConverterULong.allocationSize(value.`minRetainedSequence`) +
+            FfiConverterBoolean.allocationSize(value.`isTerminal`) +
+            FfiConverterOptionalTypeJobTerminalSummary.allocationSize(value.`terminalSummary`)
+    )
+
+    override fun write(value: PollJobEventsResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`jobId`, buf)
+            FfiConverterTypeArchiveJobKind.write(value.`kind`, buf)
+            FfiConverterTypeArchiveJobStatus.write(value.`status`, buf)
+            FfiConverterSequenceTypeArchiveJobEvent.write(value.`events`, buf)
+            FfiConverterULong.write(value.`nextCursor`, buf)
+            FfiConverterULong.write(value.`minRetainedSequence`, buf)
+            FfiConverterBoolean.write(value.`isTerminal`, buf)
+            FfiConverterOptionalTypeJobTerminalSummary.write(value.`terminalSummary`, buf)
+    }
+}
+
+
+
 data class RespondToTransferRequest (
-    var `requestId`: kotlin.String, 
-    var `decision`: TransferDecisionKind, 
-    var `fileIds`: List<kotlin.String>, 
+    var `requestId`: kotlin.String,
+    var `decision`: TransferDecisionKind,
+    var `fileIds`: List<kotlin.String>,
     var `reason`: kotlin.String?
 ) {
-    
+
     companion object
 }
 
@@ -2199,15 +3424,15 @@ public object FfiConverterTypeRespondToTransferRequest: FfiConverterRustBuffer<R
 
 
 data class SendFileRequest (
-    var `sendId`: kotlin.String, 
-    var `alias`: kotlin.String, 
-    var `selfPort`: kotlin.UShort, 
-    var `https`: kotlin.Boolean, 
-    var `target`: DeviceInfoDto, 
-    var `filePath`: kotlin.String, 
+    var `sendId`: kotlin.String,
+    var `alias`: kotlin.String,
+    var `selfPort`: kotlin.UShort,
+    var `https`: kotlin.Boolean,
+    var `target`: DeviceInfoDto,
+    var `filePath`: kotlin.String,
     var `pin`: kotlin.String?
 ) {
-    
+
     companion object
 }
 
@@ -2251,10 +3476,10 @@ public object FfiConverterTypeSendFileRequest: FfiConverterRustBuffer<SendFileRe
 
 
 data class SendFileResult (
-    var `sessionId`: kotlin.String, 
+    var `sessionId`: kotlin.String,
     var `fileId`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2282,15 +3507,203 @@ public object FfiConverterTypeSendFileResult: FfiConverterRustBuffer<SendFileRes
 
 
 
+data class StartCreateRequest (
+    var `sourcePaths`: List<kotlin.String>,
+    var `destinationArchivePath`: kotlin.String,
+    var `format`: CreateArchiveFormat,
+    var `password`: kotlin.String?,
+    var `preserveMetadata`: kotlin.Boolean,
+    var `replaceExisting`: kotlin.Boolean,
+    var `cleanSource`: kotlin.Boolean,
+    var `verifyAfterCreate`: kotlin.Boolean,
+    var `excludedPaths`: List<kotlin.String>,
+    var `level`: kotlin.UInt,
+    var `encryptFileNames`: kotlin.Boolean,
+    var `volumeSize`: kotlin.ULong?,
+    var `recoveryPercentage`: kotlin.UByte,
+    var `volumeLossTolerance`: kotlin.UByte,
+    var `tzapSigningCertificate`: kotlin.String?,
+    var `tzapSigningPrivateKey`: kotlin.String?,
+    var `tzapSigningChain`: List<kotlin.String>,
+    var `tzapIdentity`: kotlin.String?,
+    var `tzapIdentityPassword`: kotlin.String?
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStartCreateRequest: FfiConverterRustBuffer<StartCreateRequest> {
+    override fun read(buf: ByteBuffer): StartCreateRequest {
+        return StartCreateRequest(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCreateArchiveFormat.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StartCreateRequest) = (
+            FfiConverterSequenceString.allocationSize(value.`sourcePaths`) +
+            FfiConverterString.allocationSize(value.`destinationArchivePath`) +
+            FfiConverterTypeCreateArchiveFormat.allocationSize(value.`format`) +
+            FfiConverterOptionalString.allocationSize(value.`password`) +
+            FfiConverterBoolean.allocationSize(value.`preserveMetadata`) +
+            FfiConverterBoolean.allocationSize(value.`replaceExisting`) +
+            FfiConverterBoolean.allocationSize(value.`cleanSource`) +
+            FfiConverterBoolean.allocationSize(value.`verifyAfterCreate`) +
+            FfiConverterSequenceString.allocationSize(value.`excludedPaths`) +
+            FfiConverterUInt.allocationSize(value.`level`) +
+            FfiConverterBoolean.allocationSize(value.`encryptFileNames`) +
+            FfiConverterOptionalULong.allocationSize(value.`volumeSize`) +
+            FfiConverterUByte.allocationSize(value.`recoveryPercentage`) +
+            FfiConverterUByte.allocationSize(value.`volumeLossTolerance`) +
+            FfiConverterOptionalString.allocationSize(value.`tzapSigningCertificate`) +
+            FfiConverterOptionalString.allocationSize(value.`tzapSigningPrivateKey`) +
+            FfiConverterSequenceString.allocationSize(value.`tzapSigningChain`) +
+            FfiConverterOptionalString.allocationSize(value.`tzapIdentity`) +
+            FfiConverterOptionalString.allocationSize(value.`tzapIdentityPassword`)
+    )
+
+    override fun write(value: StartCreateRequest, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`sourcePaths`, buf)
+            FfiConverterString.write(value.`destinationArchivePath`, buf)
+            FfiConverterTypeCreateArchiveFormat.write(value.`format`, buf)
+            FfiConverterOptionalString.write(value.`password`, buf)
+            FfiConverterBoolean.write(value.`preserveMetadata`, buf)
+            FfiConverterBoolean.write(value.`replaceExisting`, buf)
+            FfiConverterBoolean.write(value.`cleanSource`, buf)
+            FfiConverterBoolean.write(value.`verifyAfterCreate`, buf)
+            FfiConverterSequenceString.write(value.`excludedPaths`, buf)
+            FfiConverterUInt.write(value.`level`, buf)
+            FfiConverterBoolean.write(value.`encryptFileNames`, buf)
+            FfiConverterOptionalULong.write(value.`volumeSize`, buf)
+            FfiConverterUByte.write(value.`recoveryPercentage`, buf)
+            FfiConverterUByte.write(value.`volumeLossTolerance`, buf)
+            FfiConverterOptionalString.write(value.`tzapSigningCertificate`, buf)
+            FfiConverterOptionalString.write(value.`tzapSigningPrivateKey`, buf)
+            FfiConverterSequenceString.write(value.`tzapSigningChain`, buf)
+            FfiConverterOptionalString.write(value.`tzapIdentity`, buf)
+            FfiConverterOptionalString.write(value.`tzapIdentityPassword`, buf)
+    }
+}
+
+
+
+data class StartExtractRequest (
+    var `archivePath`: kotlin.String,
+    var `destinationRoot`: kotlin.String,
+    var `password`: kotlin.String?,
+    var `selectedPaths`: List<kotlin.String>,
+    var `stripComponents`: kotlin.ULong,
+    var `collisionPolicy`: ExtractionCollisionPolicy,
+    var `planToken`: kotlin.String
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStartExtractRequest: FfiConverterRustBuffer<StartExtractRequest> {
+    override fun read(buf: ByteBuffer): StartExtractRequest {
+        return StartExtractRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterTypeExtractionCollisionPolicy.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StartExtractRequest) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterString.allocationSize(value.`destinationRoot`) +
+            FfiConverterOptionalString.allocationSize(value.`password`) +
+            FfiConverterSequenceString.allocationSize(value.`selectedPaths`) +
+            FfiConverterULong.allocationSize(value.`stripComponents`) +
+            FfiConverterTypeExtractionCollisionPolicy.allocationSize(value.`collisionPolicy`) +
+            FfiConverterString.allocationSize(value.`planToken`)
+    )
+
+    override fun write(value: StartExtractRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterString.write(value.`destinationRoot`, buf)
+            FfiConverterOptionalString.write(value.`password`, buf)
+            FfiConverterSequenceString.write(value.`selectedPaths`, buf)
+            FfiConverterULong.write(value.`stripComponents`, buf)
+            FfiConverterTypeExtractionCollisionPolicy.write(value.`collisionPolicy`, buf)
+            FfiConverterString.write(value.`planToken`, buf)
+    }
+}
+
+
+
+data class StartJobResult (
+    var `jobId`: kotlin.String,
+    var `kind`: ArchiveJobKind,
+    var `status`: ArchiveJobStatus
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStartJobResult: FfiConverterRustBuffer<StartJobResult> {
+    override fun read(buf: ByteBuffer): StartJobResult {
+        return StartJobResult(
+            FfiConverterString.read(buf),
+            FfiConverterTypeArchiveJobKind.read(buf),
+            FfiConverterTypeArchiveJobStatus.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StartJobResult) = (
+            FfiConverterString.allocationSize(value.`jobId`) +
+            FfiConverterTypeArchiveJobKind.allocationSize(value.`kind`) +
+            FfiConverterTypeArchiveJobStatus.allocationSize(value.`status`)
+    )
+
+    override fun write(value: StartJobResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`jobId`, buf)
+            FfiConverterTypeArchiveJobKind.write(value.`kind`, buf)
+            FfiConverterTypeArchiveJobStatus.write(value.`status`, buf)
+    }
+}
+
+
+
 data class StartReceiverRequest (
-    var `alias`: kotlin.String, 
-    var `port`: kotlin.UShort, 
-    var `https`: kotlin.Boolean, 
-    var `saveDir`: kotlin.String, 
-    var `autoAccept`: kotlin.Boolean, 
+    var `alias`: kotlin.String,
+    var `port`: kotlin.UShort,
+    var `https`: kotlin.Boolean,
+    var `saveDir`: kotlin.String,
+    var `autoAccept`: kotlin.Boolean,
     var `pin`: kotlin.String?
 ) {
-    
+
     companion object
 }
 
@@ -2331,11 +3744,11 @@ public object FfiConverterTypeStartReceiverRequest: FfiConverterRustBuffer<Start
 
 
 data class TestArchiveRequest (
-    var `archivePath`: kotlin.String, 
-    var `password`: kotlin.String?, 
+    var `archivePath`: kotlin.String,
+    var `password`: kotlin.String?,
     var `selectedPaths`: List<kotlin.String>
 ) {
-    
+
     companion object
 }
 
@@ -2367,17 +3780,17 @@ public object FfiConverterTypeTestArchiveRequest: FfiConverterRustBuffer<TestArc
 
 
 data class TestArchiveResult (
-    var `archivePath`: kotlin.String, 
-    var `format`: ArchiveFormat, 
-    var `formatLabel`: kotlin.String, 
-    var `verified`: kotlin.Boolean, 
-    var `testedEntries`: kotlin.ULong, 
-    var `skippedEntries`: kotlin.ULong, 
-    var `totalEntries`: kotlin.ULong, 
-    var `testedBytes`: kotlin.ULong, 
+    var `archivePath`: kotlin.String,
+    var `format`: ArchiveFormat,
+    var `formatLabel`: kotlin.String,
+    var `verified`: kotlin.Boolean,
+    var `testedEntries`: kotlin.ULong,
+    var `skippedEntries`: kotlin.ULong,
+    var `totalEntries`: kotlin.ULong,
+    var `testedBytes`: kotlin.ULong,
     var `warnings`: List<BridgeError>
 ) {
-    
+
     companion object
 }
 
@@ -2427,12 +3840,12 @@ public object FfiConverterTypeTestArchiveResult: FfiConverterRustBuffer<TestArch
 
 
 data class TransferFile (
-    var `id`: kotlin.String, 
-    var `fileName`: kotlin.String, 
-    var `size`: kotlin.ULong, 
+    var `id`: kotlin.String,
+    var `fileName`: kotlin.String,
+    var `size`: kotlin.ULong,
     var `fileType`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2467,16 +3880,16 @@ public object FfiConverterTypeTransferFile: FfiConverterRustBuffer<TransferFile>
 
 
 data class TzapAuthCallbackRequest (
-    var `stateDir`: kotlin.String, 
-    var `accountKey`: kotlin.String, 
-    var `clientId`: kotlin.String, 
-    var `redirectUri`: kotlin.String, 
-    var `authBaseUrl`: kotlin.String, 
-    var `callbackUrl`: kotlin.String, 
-    var `state`: kotlin.String, 
+    var `stateDir`: kotlin.String,
+    var `accountKey`: kotlin.String,
+    var `clientId`: kotlin.String,
+    var `redirectUri`: kotlin.String,
+    var `authBaseUrl`: kotlin.String,
+    var `callbackUrl`: kotlin.String,
+    var `state`: kotlin.String,
     var `handoffCode`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2523,14 +3936,14 @@ public object FfiConverterTypeTzapAuthCallbackRequest: FfiConverterRustBuffer<Tz
 
 
 data class TzapAuthLoginRequest (
-    var `stateDir`: kotlin.String, 
-    var `accountKey`: kotlin.String, 
-    var `clientId`: kotlin.String, 
-    var `redirectUri`: kotlin.String, 
-    var `authBaseUrl`: kotlin.String, 
+    var `stateDir`: kotlin.String,
+    var `accountKey`: kotlin.String,
+    var `clientId`: kotlin.String,
+    var `redirectUri`: kotlin.String,
+    var `authBaseUrl`: kotlin.String,
     var `accountBaseUrl`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2573,7 +3986,7 @@ public object FfiConverterTypeTzapAuthLoginRequest: FfiConverterRustBuffer<TzapA
 data class TzapAuthLoginResult (
     var `launchUrl`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2599,10 +4012,10 @@ public object FfiConverterTypeTzapAuthLoginResult: FfiConverterRustBuffer<TzapAu
 
 
 data class TzapAuthStatusRequest (
-    var `stateDir`: kotlin.String, 
+    var `stateDir`: kotlin.String,
     var `accountKey`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2633,7 +4046,7 @@ public object FfiConverterTypeTzapAuthStatusRequest: FfiConverterRustBuffer<Tzap
 data class TzapAuthStatusResult (
     var `authenticated`: kotlin.Boolean
 ) {
-    
+
     companion object
 }
 
@@ -2659,13 +4072,13 @@ public object FfiConverterTypeTzapAuthStatusResult: FfiConverterRustBuffer<TzapA
 
 
 data class TzapCertEnrollRequest (
-    var `stateDir`: kotlin.String, 
-    var `accountKey`: kotlin.String, 
-    var `serviceBaseUrl`: kotlin.String, 
-    var `customTrustRootCertPaths`: List<kotlin.String>, 
+    var `stateDir`: kotlin.String,
+    var `accountKey`: kotlin.String,
+    var `serviceBaseUrl`: kotlin.String,
+    var `customTrustRootCertPaths`: List<kotlin.String>,
     var `requestedValiditySeconds`: kotlin.ULong
 ) {
-    
+
     companion object
 }
 
@@ -2703,10 +4116,10 @@ public object FfiConverterTypeTzapCertEnrollRequest: FfiConverterRustBuffer<Tzap
 
 
 data class TzapCertificateInventoryRequest (
-    var `stateDir`: kotlin.String, 
+    var `stateDir`: kotlin.String,
     var `accountKey`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2737,7 +4150,7 @@ public object FfiConverterTypeTzapCertificateInventoryRequest: FfiConverterRustB
 data class TzapCertificateInventoryResult (
     var `certificateIds`: List<kotlin.String>
 ) {
-    
+
     companion object
 }
 
@@ -2763,11 +4176,11 @@ public object FfiConverterTypeTzapCertificateInventoryResult: FfiConverterRustBu
 
 
 data class TzapDocumentPayload (
-    var `tzapPayloadVersion`: kotlin.UInt, 
-    var `title`: kotlin.String, 
+    var `tzapPayloadVersion`: kotlin.UInt,
+    var `title`: kotlin.String,
     var `body`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2799,12 +4212,12 @@ public object FfiConverterTypeTzapDocumentPayload: FfiConverterRustBuffer<TzapDo
 
 
 data class TzapDocumentSignRequest (
-    var `stateDir`: kotlin.String, 
-    var `accountKey`: kotlin.String, 
-    var `certificateId`: kotlin.String, 
+    var `stateDir`: kotlin.String,
+    var `accountKey`: kotlin.String,
+    var `certificateId`: kotlin.String,
     var `payload`: TzapDocumentPayload
 ) {
-    
+
     companion object
 }
 
@@ -2841,7 +4254,7 @@ public object FfiConverterTypeTzapDocumentSignRequest: FfiConverterRustBuffer<Tz
 data class TzapDocumentSignResult (
     var `envelopeJson`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2867,11 +4280,11 @@ public object FfiConverterTypeTzapDocumentSignResult: FfiConverterRustBuffer<Tza
 
 
 data class TzapDocumentVerifyRequest (
-    var `envelopeJson`: kotlin.String, 
-    var `customTrustRootCertPaths`: List<kotlin.String>, 
+    var `envelopeJson`: kotlin.String,
+    var `customTrustRootCertPaths`: List<kotlin.String>,
     var `verifierTimeUnixSeconds`: kotlin.ULong
 ) {
-    
+
     companion object
 }
 
@@ -2905,7 +4318,7 @@ public object FfiConverterTypeTzapDocumentVerifyRequest: FfiConverterRustBuffer<
 data class TzapDocumentVerifyResult (
     var `state`: kotlin.String
 ) {
-    
+
     companion object
 }
 
@@ -2932,7 +4345,7 @@ public object FfiConverterTypeTzapDocumentVerifyResult: FfiConverterRustBuffer<T
 
 
 enum class ArchiveEntryKind {
-    
+
     FILE,
     DIRECTORY,
     SYMLINK,
@@ -2965,7 +4378,7 @@ public object FfiConverterTypeArchiveEntryKind: FfiConverterRustBuffer<ArchiveEn
 
 
 enum class ArchiveFormat {
-    
+
     ZIP,
     SPLIT_ZIP,
     RAR,
@@ -3050,8 +4463,120 @@ public object FfiConverterTypeArchiveFormat: FfiConverterRustBuffer<ArchiveForma
 
 
 
+enum class ArchiveJobEventKind {
+
+    STARTED,
+    ENTRY_STARTED,
+    BYTES_PROCESSED,
+    ENTRY_FINISHED,
+    WARNING,
+    COMPLETED,
+    FAILED,
+    CANCELLED;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveJobEventKind: FfiConverterRustBuffer<ArchiveJobEventKind> {
+    override fun read(buf: ByteBuffer) = try {
+        ArchiveJobEventKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ArchiveJobEventKind) = 4UL
+
+    override fun write(value: ArchiveJobEventKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ArchiveJobKind {
+
+    ZIP_CREATE,
+    ZIP_EXTRACT,
+    SEVEN_Z_CREATE,
+    SEVEN_Z_EXTRACT,
+    RAR_EXTRACT,
+    TAR_ZSTD_CREATE,
+    TAR_ZSTD_EXTRACT,
+    TZAP_CREATE,
+    TZAP_EXTRACT,
+    APPLE_ARCHIVE_CREATE,
+    APPLE_ARCHIVE_EXTRACT,
+    ARCHIVE_EXTRACT,
+    RAW_STREAM_EXTRACT,
+    TEST_ARCHIVE,
+    TAR_GZ_CREATE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveJobKind: FfiConverterRustBuffer<ArchiveJobKind> {
+    override fun read(buf: ByteBuffer) = try {
+        ArchiveJobKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ArchiveJobKind) = 4UL
+
+    override fun write(value: ArchiveJobKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ArchiveJobStatus {
+
+    QUEUED,
+    RUNNING,
+    COMPLETED,
+    FAILED,
+    CANCELLED;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveJobStatus: FfiConverterRustBuffer<ArchiveJobStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        ArchiveJobStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ArchiveJobStatus) = 4UL
+
+    override fun write(value: ArchiveJobStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class BridgeSeverity {
-    
+
     INFO,
     WARNING,
     ERROR;
@@ -3080,64 +4605,160 @@ public object FfiConverterTypeBridgeSeverity: FfiConverterRustBuffer<BridgeSever
 
 
 
+
+enum class CreateArchiveFormat {
+
+    ZIP,
+    SEVEN_Z,
+    TAR_ZST,
+    TAR_GZ,
+    TZAP,
+    APPLE_ARCHIVE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCreateArchiveFormat: FfiConverterRustBuffer<CreateArchiveFormat> {
+    override fun read(buf: ByteBuffer) = try {
+        CreateArchiveFormat.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CreateArchiveFormat) = 4UL
+
+    override fun write(value: CreateArchiveFormat, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ExtractionCollisionPolicy {
+
+    REFUSE,
+    REPLACE,
+    RENAME;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeExtractionCollisionPolicy: FfiConverterRustBuffer<ExtractionCollisionPolicy> {
+    override fun read(buf: ByteBuffer) = try {
+        ExtractionCollisionPolicy.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ExtractionCollisionPolicy) = 4UL
+
+    override fun write(value: ExtractionCollisionPolicy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ExtractionPlanEntryStatus {
+
+    WRITE,
+    SKIP,
+    BLOCK;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeExtractionPlanEntryStatus: FfiConverterRustBuffer<ExtractionPlanEntryStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        ExtractionPlanEntryStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ExtractionPlanEntryStatus) = 4UL
+
+    override fun write(value: ExtractionPlanEntryStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class QueuedEvent {
-    
+
     data class PeerRegistered(
         val `device`: DeviceInfoDto) : QueuedEvent() {
         companion object
     }
-    
+
     data class TransferRequest(
-        val `requestId`: kotlin.String, 
-        val `sender`: DeviceInfoDto, 
+        val `requestId`: kotlin.String,
+        val `sender`: DeviceInfoDto,
         val `files`: List<TransferFile>) : QueuedEvent() {
         companion object
     }
-    
+
     data class TextReceived(
-        val `sessionId`: kotlin.String, 
-        val `text`: kotlin.String, 
+        val `sessionId`: kotlin.String,
+        val `text`: kotlin.String,
         val `senderAlias`: kotlin.String) : QueuedEvent() {
         companion object
     }
-    
+
     data class FileReceiveProgress(
-        val `sessionId`: kotlin.String, 
-        val `fileId`: kotlin.String, 
-        val `fileName`: kotlin.String, 
-        val `senderAlias`: kotlin.String, 
-        val `bytesReceived`: kotlin.ULong, 
-        val `totalBytes`: kotlin.ULong, 
+        val `sessionId`: kotlin.String,
+        val `fileId`: kotlin.String,
+        val `fileName`: kotlin.String,
+        val `senderAlias`: kotlin.String,
+        val `bytesReceived`: kotlin.ULong,
+        val `totalBytes`: kotlin.ULong,
         val `fileCount`: kotlin.ULong) : QueuedEvent() {
         companion object
     }
-    
+
     data class FileReceived(
-        val `sessionId`: kotlin.String, 
-        val `fileId`: kotlin.String, 
-        val `fileName`: kotlin.String, 
+        val `sessionId`: kotlin.String,
+        val `fileId`: kotlin.String,
+        val `fileName`: kotlin.String,
         val `path`: kotlin.String) : QueuedEvent() {
         companion object
     }
-    
+
     data class SessionDone(
         val `sessionId`: kotlin.String) : QueuedEvent() {
         companion object
     }
-    
+
     data class FileSendProgress(
-        val `sendId`: kotlin.String, 
-        val `sessionId`: kotlin.String, 
-        val `fileId`: kotlin.String, 
-        val `fileName`: kotlin.String, 
-        val `bytesSent`: kotlin.ULong, 
-        val `totalBytes`: kotlin.ULong, 
+        val `sendId`: kotlin.String,
+        val `sessionId`: kotlin.String,
+        val `fileId`: kotlin.String,
+        val `fileName`: kotlin.String,
+        val `bytesSent`: kotlin.ULong,
+        val `totalBytes`: kotlin.ULong,
         val `rateBytesPerSecond`: kotlin.Double) : QueuedEvent() {
         companion object
     }
-    
 
-    
+
+
     companion object
 }
 
@@ -3328,7 +4949,7 @@ public object FfiConverterTypeQueuedEvent : FfiConverterRustBuffer<QueuedEvent>{
 
 
 enum class TransferDecisionKind {
-    
+
     ACCEPT,
     ACCEPT_FILES,
     DECLINE,
@@ -3361,29 +4982,29 @@ public object FfiConverterTypeTransferDecisionKind: FfiConverterRustBuffer<Trans
 
 
 sealed class ZmanagerGuiException: kotlin.Exception() {
-    
+
     class Bridge(
-        
-        val `code`: kotlin.String, 
-        
-        val `userMessage`: kotlin.String, 
-        
-        val `recoveryHint`: kotlin.String?, 
-        
-        val `severity`: BridgeSeverity, 
-        
+
+        val `code`: kotlin.String,
+
+        val `userMessage`: kotlin.String,
+
+        val `recoveryHint`: kotlin.String?,
+
+        val `severity`: BridgeSeverity,
+
         val `retryable`: kotlin.Boolean
         ) : ZmanagerGuiException() {
         override val message
             get() = "code=${ `code` }, userMessage=${ `userMessage` }, recoveryHint=${ `recoveryHint` }, severity=${ `severity` }, retryable=${ `retryable` }"
     }
-    
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<ZmanagerGuiException> {
         override fun lift(error_buf: RustBuffer.ByValue): ZmanagerGuiException = FfiConverterTypeZmanagerGuiError.lift(error_buf)
     }
 
-    
+
 }
 
 /**
@@ -3391,7 +5012,7 @@ sealed class ZmanagerGuiException: kotlin.Exception() {
  */
 public object FfiConverterTypeZmanagerGuiError : FfiConverterRustBuffer<ZmanagerGuiException> {
     override fun read(buf: ByteBuffer): ZmanagerGuiException {
-        
+
 
         return when(buf.getInt()) {
             1 -> ZmanagerGuiException.Bridge(
@@ -3473,6 +5094,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -3495,6 +5148,102 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeBridgeError: FfiConverterRustBuffer<BridgeError?> {
+    override fun read(buf: ByteBuffer): BridgeError? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeBridgeError.read(buf)
+    }
+
+    override fun allocationSize(value: BridgeError?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeBridgeError.allocationSize(value)
+        }
+    }
+
+    override fun write(value: BridgeError?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeBridgeError.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeJobTerminalSummary: FfiConverterRustBuffer<JobTerminalSummary?> {
+    override fun read(buf: ByteBuffer): JobTerminalSummary? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeJobTerminalSummary.read(buf)
+    }
+
+    override fun allocationSize(value: JobTerminalSummary?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeJobTerminalSummary.allocationSize(value)
+        }
+    }
+
+    override fun write(value: JobTerminalSummary?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeJobTerminalSummary.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeArchiveJobKind: FfiConverterRustBuffer<ArchiveJobKind?> {
+    override fun read(buf: ByteBuffer): ArchiveJobKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeArchiveJobKind.read(buf)
+    }
+
+    override fun allocationSize(value: ArchiveJobKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeArchiveJobKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ArchiveJobKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeArchiveJobKind.write(value, buf)
         }
     }
 }
@@ -3561,6 +5310,62 @@ public object FfiConverterSequenceTypeArchiveEntry: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeArchiveJobEvent: FfiConverterRustBuffer<List<ArchiveJobEvent>> {
+    override fun read(buf: ByteBuffer): List<ArchiveJobEvent> {
+        val len = buf.getInt()
+        return List<ArchiveJobEvent>(len) {
+            FfiConverterTypeArchiveJobEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ArchiveJobEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeArchiveJobEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ArchiveJobEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeArchiveJobEvent.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeArchiveSessionEntry: FfiConverterRustBuffer<List<ArchiveSessionEntry>> {
+    override fun read(buf: ByteBuffer): List<ArchiveSessionEntry> {
+        val len = buf.getInt()
+        return List<ArchiveSessionEntry>(len) {
+            FfiConverterTypeArchiveSessionEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ArchiveSessionEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeArchiveSessionEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ArchiveSessionEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeArchiveSessionEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeBridgeError: FfiConverterRustBuffer<List<BridgeError>> {
     override fun read(buf: ByteBuffer): List<BridgeError> {
         val len = buf.getInt()
@@ -3589,6 +5394,34 @@ public object FfiConverterSequenceTypeBridgeError: FfiConverterRustBuffer<List<B
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCreatePlanEntry: FfiConverterRustBuffer<List<CreatePlanEntry>> {
+    override fun read(buf: ByteBuffer): List<CreatePlanEntry> {
+        val len = buf.getInt()
+        return List<CreatePlanEntry>(len) {
+            FfiConverterTypeCreatePlanEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CreatePlanEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCreatePlanEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CreatePlanEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCreatePlanEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDeviceInfoDto: FfiConverterRustBuffer<List<DeviceInfoDto>> {
     override fun read(buf: ByteBuffer): List<DeviceInfoDto> {
         val len = buf.getInt()
@@ -3607,6 +5440,34 @@ public object FfiConverterSequenceTypeDeviceInfoDto: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDeviceInfoDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeExtractionPlanEntry: FfiConverterRustBuffer<List<ExtractionPlanEntry>> {
+    override fun read(buf: ByteBuffer): List<ExtractionPlanEntry> {
+        val len = buf.getInt()
+        return List<ExtractionPlanEntry>(len) {
+            FfiConverterTypeExtractionPlanEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ExtractionPlanEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeExtractionPlanEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ExtractionPlanEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeExtractionPlanEntry.write(it, buf)
         }
     }
 }
@@ -3693,7 +5554,45 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
             FfiConverterTypeQueuedEvent.write(it, buf)
         }
     }
-} fun `createTzapSelfSignedIdentity`(`identityPath`: kotlin.String, `publicCertificatePath`: kotlin.String, `commonName`: kotlin.String, `password`: kotlin.String): kotlin.String {
+} fun `bridgeInfo`(): BridgeInfo {
+            return FfiConverterTypeBridgeInfo.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_bridgeinfo(
+        _status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `cancelJob`(`request`: CancelJobRequest): CancelJobResult {
+            return FfiConverterTypeCancelJobResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_canceljob(
+        FfiConverterTypeCancelJobRequest.lower(`request`),_status)
+}
+    )
+    }
+
+ fun `clearSensitiveState`(): ClearSensitiveStateResult {
+            return FfiConverterTypeClearSensitiveStateResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_clearsensitivestate(
+        _status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `closeArchiveSession`(`request`: ArchiveSessionCloseRequest): ArchiveSessionCloseResult {
+            return FfiConverterTypeArchiveSessionCloseResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_closearchivesession(
+        FfiConverterTypeArchiveSessionCloseRequest.lower(`request`),_status)
+}
+    )
+    }
+
+ fun `createTzapSelfSignedIdentity`(`identityPath`: kotlin.String, `publicCertificatePath`: kotlin.String, `commonName`: kotlin.String, `password`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_createtzapselfsignedidentity(
@@ -3701,7 +5600,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `detectArchive`(`request`: DetectArchiveRequest): DetectArchiveResult {
             return FfiConverterTypeDetectArchiveResult.lift(
@@ -3711,7 +5610,17 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+
+    @Throws(ZmanagerGuiException::class) fun `extractArchiveSessionEntry`(`request`: ArchiveSessionExtractRequest): ArchiveSessionExtractResult {
+            return FfiConverterTypeArchiveSessionExtractResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_extractarchivesessionentry(
+        FfiConverterTypeArchiveSessionExtractRequest.lower(`request`),_status)
+}
+    )
+    }
+
  fun `healthcheck`(): HealthcheckResult {
             return FfiConverterTypeHealthcheckResult.lift(
     uniffiRustCall() { _status ->
@@ -3720,7 +5629,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `inspectTzapX509PublicNoKeySigner`(`archivePath`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3729,7 +5638,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `inspectTzapX509Signer`(`archivePath`: kotlin.String, `password`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3738,7 +5647,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `listArchive`(`request`: ListArchiveRequest): ListArchiveResult {
             return FfiConverterTypeListArchiveResult.lift(
@@ -3748,7 +5657,17 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+
+    @Throws(ZmanagerGuiException::class) fun `listArchiveSession`(`request`: ArchiveSessionListRequest): ArchiveSessionListResult {
+            return FfiConverterTypeArchiveSessionListResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_listarchivesession(
+        FfiConverterTypeArchiveSessionListRequest.lower(`request`),_status)
+}
+    )
+    }
+
  fun `listFormats`(): ListFormatsResult {
             return FfiConverterTypeListFormatsResult.lift(
     uniffiRustCall() { _status ->
@@ -3757,16 +5676,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendCancelSend`(`request`: CancelSendRequest)
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_localsendcancelsend(
         FfiConverterTypeCancelSendRequest.lower(`request`),_status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendDiscover`(`request`: DiscoverRequest): List<DeviceInfoDto> {
             return FfiConverterSequenceTypeDeviceInfoDto.lift(
@@ -3776,7 +5695,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `localsendPollEvents`(): PollEventsResult {
             return FfiConverterTypePollEventsResult.lift(
     uniffiRustCall() { _status ->
@@ -3785,16 +5704,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendRespondToTransfer`(`request`: RespondToTransferRequest)
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_localsendrespondtotransfer(
         FfiConverterTypeRespondToTransferRequest.lower(`request`),_status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendSendFile`(`request`: SendFileRequest): SendFileResult {
             return FfiConverterTypeSendFileResult.lift(
@@ -3804,34 +5723,34 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendSetIdentityDir`(`directory`: kotlin.String)
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_localsendsetidentitydir(
         FfiConverterString.lower(`directory`),_status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendStartReceiver`(`request`: StartReceiverRequest)
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_localsendstartreceiver(
         FfiConverterTypeStartReceiverRequest.lower(`request`),_status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `localsendStopReceiver`()
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_localsendstopreceiver(
         _status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `materializePreview`(`request`: MaterializePreviewRequest): MaterializePreviewResult {
             return FfiConverterTypeMaterializePreviewResult.lift(
@@ -3841,7 +5760,67 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+
+    @Throws(ZmanagerGuiException::class) fun `openArchiveSession`(`request`: ArchiveSessionOpenRequest): ArchiveSessionOpenResult {
+            return FfiConverterTypeArchiveSessionOpenResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_openarchivesession(
+        FfiConverterTypeArchiveSessionOpenRequest.lower(`request`),_status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `planCreate`(`request`: PlanCreateRequest): PlanCreateResult {
+            return FfiConverterTypePlanCreateResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_plancreate(
+        FfiConverterTypePlanCreateRequest.lower(`request`),_status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `planExtract`(`request`: PlanExtractRequest): PlanExtractResult {
+            return FfiConverterTypePlanExtractResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_planextract(
+        FfiConverterTypePlanExtractRequest.lower(`request`),_status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `pollJobEvents`(`request`: PollJobEventsRequest): PollJobEventsResult {
+            return FfiConverterTypePollJobEventsResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_polljobevents(
+        FfiConverterTypePollJobEventsRequest.lower(`request`),_status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `startCreate`(`request`: StartCreateRequest): StartJobResult {
+            return FfiConverterTypeStartJobResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_startcreate(
+        FfiConverterTypeStartCreateRequest.lower(`request`),_status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `startExtract`(`request`: StartExtractRequest): StartJobResult {
+            return FfiConverterTypeStartJobResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_startextract(
+        FfiConverterTypeStartExtractRequest.lower(`request`),_status)
+}
+    )
+    }
+
 
     @Throws(ZmanagerGuiException::class) fun `testArchive`(`request`: TestArchiveRequest): TestArchiveResult {
             return FfiConverterTypeTestArchiveResult.lift(
@@ -3851,16 +5830,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapAuthCallback`(`request`: TzapAuthCallbackRequest)
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzapauthcallback(
         FfiConverterTypeTzapAuthCallbackRequest.lower(`request`),_status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapAuthLogin`(`request`: TzapAuthLoginRequest): TzapAuthLoginResult {
             return FfiConverterTypeTzapAuthLoginResult.lift(
@@ -3870,7 +5849,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapAuthStatus`(`request`: TzapAuthStatusRequest): TzapAuthStatusResult {
             return FfiConverterTypeTzapAuthStatusResult.lift(
@@ -3880,16 +5859,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapCertEnroll`(`request`: TzapCertEnrollRequest)
-        = 
+        =
     uniffiRustCallWithError(ZmanagerGuiException) { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzapcertenroll(
         FfiConverterTypeTzapCertEnrollRequest.lower(`request`),_status)
 }
-    
-    
+
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapCertificateInventory`(`request`: TzapCertificateInventoryRequest): TzapCertificateInventoryResult {
             return FfiConverterTypeTzapCertificateInventoryResult.lift(
@@ -3899,7 +5878,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapDocumentSign`(`request`: TzapDocumentSignRequest): TzapDocumentSignResult {
             return FfiConverterTypeTzapDocumentSignResult.lift(
@@ -3909,7 +5888,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
     @Throws(ZmanagerGuiException::class) fun `tzapDocumentVerify`(`request`: TzapDocumentVerifyRequest): TzapDocumentVerifyResult {
             return FfiConverterTypeTzapDocumentVerifyResult.lift(
@@ -3919,7 +5898,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapPublicMetadataDisplaySummary`(`archivePath`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3928,7 +5907,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapPublicMetadataSummary`(`archivePath`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3937,7 +5916,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapAuthAccountUrlJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3946,7 +5925,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+ fun `tzapAuthCallbackJson`(`requestJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzap_auth_callback_json(
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
  fun `tzapAuthForgetJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3955,7 +5943,34 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+ fun `tzapAuthLoginJson`(`requestJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzap_auth_login_json(
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
+ fun `tzapAuthStatusJson`(`requestJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzap_auth_status_json(
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
+ fun `tzapCertEnrollJson`(`requestJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzap_cert_enroll_json(
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
  fun `tzapCertRenewJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3964,7 +5979,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapCertRevokeJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3973,7 +5988,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+ fun `tzapCertificateInventoryJson`(`requestJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzap_certificate_inventory_json(
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
  fun `tzapContactExportJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3982,7 +6006,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapContactImportJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -3991,7 +6015,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapContactListJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4000,7 +6024,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapContactRemoveJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4009,7 +6033,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapDeviceRetireJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4018,7 +6042,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
+ fun `tzapDocumentVerifyJson`(`requestJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzap_document_verify_json(
+        FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
  fun `tzapRecipientKeyGenerateJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4027,7 +6060,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapRecipientKeyRemoveJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4036,7 +6069,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `tzapShareCreateJson`(`requestJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4045,7 +6078,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `verifyTzapX509`(`archivePath`: kotlin.String, `password`: kotlin.String?, `trustedCaCerts`: List<kotlin.String>, `trustedSystemRoots`: kotlin.Boolean): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4054,7 +6087,7 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
  fun `verifyTzapX509PublicNoKey`(`archivePath`: kotlin.String, `trustedCaCerts`: List<kotlin.String>, `trustedSystemRoots`: kotlin.Boolean): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4063,6 +6096,6 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
 }
     )
     }
-    
+
 
 

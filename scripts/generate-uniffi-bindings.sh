@@ -45,5 +45,24 @@ REGEN_SWIFT_DIR="$(cd "$REGEN_SWIFT_DIR" && pwd)"
     "$UDL_FILE"
 )
 
+# UniFFI's no-format output includes trailing spaces in some generated lines.
+# Keep checked-in root and consumer bindings byte-stable and `git diff --check`
+# clean without changing generated semantics.
+python3 - "$REGEN_KOTLIN_DIR" "$REGEN_SWIFT_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+for root in map(Path, sys.argv[1:]):
+    for suffix in (".kt", ".swift", ".h"):
+        for path in root.rglob(f"*{suffix}"):
+            lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            normalized = []
+            for line in lines:
+                body = line.rstrip("\r\n")
+                ending = line[len(body):]
+                normalized.append(body.rstrip(" \t") + ending)
+            path.write_text("".join(normalized), encoding="utf-8")
+PY
+
 echo "Kotlin bindings: $REGEN_KOTLIN_DIR"
 echo "Swift bindings: $REGEN_SWIFT_DIR"

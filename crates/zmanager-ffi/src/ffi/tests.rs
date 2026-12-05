@@ -9,6 +9,73 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use zmanager_core::backend_test_support::zip_backend::{ZipCreateOptions, create_zip_from_manifest};
 use zmanager_core::manifest::{PlanOptions, plan_archive};
 
+#[test]
+fn bridge_info_reports_a_stable_archive_contract_and_capabilities() {
+    let info = bridgeInfo();
+
+    assert_eq!(info.api_major, 1);
+    assert_eq!(info.api_minor, 0);
+    assert_eq!(info.build_version, env!("CARGO_PKG_VERSION"));
+    assert!(info.capabilities.iter().any(|capability| capability == "archive.inspect.v1"));
+    assert!(info.capabilities.iter().any(|capability| capability == "archive.sessions.v1"));
+    assert!(info.capabilities.iter().any(|capability| capability == "archive.jobs.v1"));
+    assert!(info.capabilities.iter().any(|capability| capability == "tzap.archive-metadata.v1"));
+    assert_eq!(info.capabilities.iter().any(|capability| capability == "tzap.hosted-identity.v1"), cfg!(feature = "tzap-online"));
+    assert_eq!(info.capabilities.iter().any(|capability| capability == "localsend.v1"), cfg!(feature = "localsend"));
+}
+
+#[test]
+fn selected_extract_job_stops_when_cancelled_during_engine_progress() {
+    let temp = TestDir::new("ffi-selected-extract-cancel");
+    temp.create_dir("project");
+    for name in ["first.txt", "second.txt", "third.txt"] {
+        temp.write_file(&format!("project/{name}"), name.as_bytes());
+    }
+    let archive = temp.path("archive.zip");
+    let manifest = plan_archive(temp.path("project"), &PlanOptions::default()).expect("fixture manifest should be planned");
+    create_zip_from_manifest(&manifest, &archive, &ZipCreateOptions::default()).expect("fixture zip should be created");
+    let selected_paths = zmanager_core::archive_browser::list_entries_with_options(&archive, zmanager_core::archive_browser::BrowserListOptions::default())
+        .expect("fixture archive should list")
+        .entries
+        .into_iter()
+        .map(|entry| entry.path)
+        .filter(|path| !path.ends_with("third.txt") && path.ends_with(".txt"))
+        .collect::<Vec<_>>();
+    assert_eq!(selected_paths.len(), 2);
+
+    let destination = temp.path("out");
+    let token = zmanager_core::jobs::CancellationToken::new();
+    let cancel_token = token.clone();
+    let mut events = Vec::new();
+    let mut sink = |event| {
+        if matches!(event, zmanager_core::jobs::JobEvent::EntryStarted { .. }) {
+            cancel_token.cancel();
+        }
+        events.push(event);
+    };
+    let error = super::ops::jobs::run_extract_job(
+        super::ops::jobs::ExtractJobInput {
+            archive_path: archive.to_string_lossy().into_owned(),
+            destination_root: destination.to_string_lossy().into_owned(),
+            password: None,
+            selected_paths: selected_paths.clone(),
+            strip_components: 0,
+            collision_policy: ExtractionCollisionPolicy::Refuse,
+            format: ArchiveFormat::Zip,
+        },
+        &token,
+        &mut sink,
+    )
+    .expect_err("cancelling during engine progress must cancel the job");
+
+    assert!(matches!(error, ZmanagerGuiError::Bridge { code, .. } if code == super::error::ERROR_CANCELLED));
+    assert_eq!(events.iter().filter(|event| matches!(event, zmanager_core::jobs::JobEvent::EntryStarted { .. })).count(), 1);
+    assert!(matches!(events.last(), Some(zmanager_core::jobs::JobEvent::Cancelled { .. })));
+    for path in selected_paths {
+        assert!(!destination.join(path).exists(), "selected extraction should stop before writing after cancellation");
+    }
+}
+
 #[cfg(feature = "localsend")]
 static LOCALSEND_FFI_TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -232,7 +299,7 @@ fn classify_archive_path_supports_launch_extensions() {
 }
 
 #[test]
-fn every_registered_core_format_has_a_dedicated_mobile_classification() {
+fn every_registered_core_format_has_a_dedicated_archive_classification() {
     let cases = [
         ("tar.lzma", ArchiveFormat::TarLzma),
         ("tar.lz", ArchiveFormat::TarLz),
@@ -392,7 +459,7 @@ fn list_archive_rejects_missing_path() {
 fn list_archive_reads_real_zip_through_core() {
     let temp = TestDir::new("list-archive-real-zip");
     temp.create_dir("project");
-    temp.write_file("project/readme.txt", b"hello mobile bridge\n");
+    temp.write_file("project/readme.txt", b"hello FFI bridge\n");
     let archive = temp.path("archive.zip");
     let manifest = plan_archive(temp.path("project"), &PlanOptions::default()).expect("fixture manifest should be planned");
     create_zip_from_manifest(&manifest, &archive, &ZipCreateOptions::default()).expect("fixture zip should be created through zmanager-core");
@@ -475,7 +542,7 @@ fn materialize_preview_extracts_one_entry_to_cleanup_root() {
     let canonical_preview_path = fs::canonicalize(&preview_path).expect("preview path should exist");
     assert_eq!(result.entry_path, entry_path);
     assert!(canonical_preview_path.starts_with(&canonical_cleanup_root));
-    assert_eq!(fs::read_to_string(&preview_path).expect("preview file should be readable"), "hello mobile bridge\n");
+    assert_eq!(fs::read_to_string(&preview_path).expect("preview file should be readable"), "hello FFI bridge\n");
     assert!(result.written_bytes > 0);
 
     fs::remove_dir_all(cleanup_root).expect("preview cleanup root should be removable");
@@ -750,7 +817,7 @@ fn readme_entry_path(archive: &Path) -> String {
 fn create_test_zip(name: &str) -> TestArchiveFixture {
     let temp = TestDir::new(name);
     temp.create_dir("project");
-    temp.write_file("project/readme.txt", b"hello mobile bridge\n");
+    temp.write_file("project/readme.txt", b"hello FFI bridge\n");
     let archive = temp.path("archive.zip");
     let manifest = plan_archive(temp.path("project"), &PlanOptions::default()).expect("fixture manifest should be planned");
     create_zip_from_manifest(&manifest, &archive, &ZipCreateOptions::default()).expect("fixture zip should be created through zmanager-core");
@@ -772,7 +839,7 @@ struct TestDir {
 impl TestDir {
     fn new(name: &str) -> Self {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-        let root = std::env::temp_dir().join(format!("zmanager-mobile-{name}-{}-{now}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("zmanager-ffi-{name}-{}-{now}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("test temp root should be created");
         Self { root }

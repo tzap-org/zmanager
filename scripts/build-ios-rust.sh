@@ -4,6 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 IOS_BUILD_DIR="$ROOT/dist/ios"
 TOOLCHAIN_DIR="$IOS_BUILD_DIR/cmake"
 SIM_ARM_TARGET="aarch64-apple-ios-sim"

@@ -1,4 +1,5 @@
 namespace zmanager {
+    BridgeInfo bridgeInfo();
     HealthcheckResult healthcheck();
     ListFormatsResult listFormats();
     [Throws=ZmanagerGuiError]
@@ -18,10 +19,6 @@ namespace zmanager {
     ArchiveSessionExtractResult extractArchiveSessionEntry(ArchiveSessionExtractRequest request);
     [Throws=ZmanagerGuiError]
     ArchiveSessionCloseResult closeArchiveSession(ArchiveSessionCloseRequest request);
-    [Throws=ZmanagerGuiError]
-    TestArchiveResult testArchive(TestArchiveRequest request);
-    [Throws=ZmanagerGuiError]
-    MaterializePreviewResult materializePreview(MaterializePreviewRequest request);
     [Throws=ZmanagerGuiError]
     PlanExtractResult planExtract(PlanExtractRequest request);
     [Throws=ZmanagerGuiError]
@@ -136,6 +133,13 @@ dictionary HealthcheckResult {
     string version;
     boolean ready;
     string summary;
+};
+
+dictionary BridgeInfo {
+    u32 api_major;
+    u32 api_minor;
+    string build_version;
+    sequence<string> capabilities;
 };
 
 dictionary FormatDescriptor {
@@ -666,7 +670,7 @@ dictionary StartCreateRequest {
     string? tzap_identity_password;
 };
 
-enum MobileJobStatus {
+enum ArchiveJobStatus {
     "Queued",
     "Running",
     "Completed",
@@ -674,7 +678,7 @@ enum MobileJobStatus {
     "Cancelled"
 };
 
-enum MobileJobKind {
+enum ArchiveJobKind {
     "ZipCreate",
     "ZipExtract",
     "SevenZCreate",
@@ -692,7 +696,7 @@ enum MobileJobKind {
     "TarGzCreate"
 };
 
-enum MobileJobEventKind {
+enum ArchiveJobEventKind {
     "Started",
     "EntryStarted",
     "BytesProcessed",
@@ -703,10 +707,10 @@ enum MobileJobEventKind {
     "Cancelled"
 };
 
-dictionary MobileJobEvent {
+dictionary ArchiveJobEvent {
     u64 sequence;
-    MobileJobEventKind event_type;
-    MobileJobKind? job_kind;
+    ArchiveJobEventKind event_type;
+    ArchiveJobKind? job_kind;
     string? path;
     u64? bytes;
     u64? total_bytes;
@@ -744,8 +748,8 @@ dictionary StartExtractRequest {
 
 dictionary StartJobResult {
     string job_id;
-    MobileJobKind kind;
-    MobileJobStatus status;
+    ArchiveJobKind kind;
+    ArchiveJobStatus status;
 };
 
 dictionary PollJobEventsRequest {
@@ -755,9 +759,9 @@ dictionary PollJobEventsRequest {
 
 dictionary PollJobEventsResult {
     string job_id;
-    MobileJobKind kind;
-    MobileJobStatus status;
-    sequence<MobileJobEvent> events;
+    ArchiveJobKind kind;
+    ArchiveJobStatus status;
+    sequence<ArchiveJobEvent> events;
     u64 next_cursor;
     u64 min_retained_sequence;
     boolean is_terminal;
@@ -770,7 +774,7 @@ dictionary CancelJobRequest {
 
 dictionary CancelJobResult {
     string job_id;
-    MobileJobStatus status;
+    ArchiveJobStatus status;
     boolean cancel_requested;
 };
 

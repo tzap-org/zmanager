@@ -40,6 +40,16 @@ pub struct HealthcheckResult {
     pub summary: String,
 }
 
+/// Stable contract metadata for native clients. `api_major` changes only for
+/// incompatible FFI changes; optional behavior is advertised as capabilities.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BridgeInfo {
+    pub api_major: u32,
+    pub api_minor: u32,
+    pub build_version: String,
+    pub capabilities: Vec<String>,
+}
+
 /// One row of the compile-time format capability registry, exposed so
 /// downstream consumers (gui/mobile) can build or verify their format tables
 /// against the same source of truth as the engine.
@@ -230,7 +240,6 @@ pub struct MaterializePreviewResult {
     pub warnings: Vec<BridgeError>,
 }
 
-#[cfg(feature = "localsend")]
 pub(crate) fn usize_to_u64(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
 }
@@ -624,7 +633,7 @@ pub struct StartCreateRequest {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MobileJobStatus {
+pub enum ArchiveJobStatus {
     Queued,
     Running,
     Completed,
@@ -632,14 +641,14 @@ pub enum MobileJobStatus {
     Cancelled,
 }
 
-impl MobileJobStatus {
+impl ArchiveJobStatus {
     pub(crate) fn is_terminal(self) -> bool {
         matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MobileJobKind {
+pub enum ArchiveJobKind {
     ZipCreate,
     ZipExtract,
     SevenZCreate,
@@ -658,7 +667,7 @@ pub enum MobileJobKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MobileJobEventKind {
+pub enum ArchiveJobEventKind {
     Started,
     EntryStarted,
     BytesProcessed,
@@ -670,10 +679,10 @@ pub enum MobileJobEventKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MobileJobEvent {
+pub struct ArchiveJobEvent {
     pub sequence: u64,
-    pub event_type: MobileJobEventKind,
-    pub job_kind: Option<MobileJobKind>,
+    pub event_type: ArchiveJobEventKind,
+    pub job_kind: Option<ArchiveJobKind>,
     pub path: Option<String>,
     pub bytes: Option<u64>,
     pub total_bytes: Option<u64>,
@@ -714,8 +723,8 @@ pub struct StartExtractRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StartJobResult {
     pub job_id: String,
-    pub kind: MobileJobKind,
-    pub status: MobileJobStatus,
+    pub kind: ArchiveJobKind,
+    pub status: ArchiveJobStatus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -727,9 +736,9 @@ pub struct PollJobEventsRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PollJobEventsResult {
     pub job_id: String,
-    pub kind: MobileJobKind,
-    pub status: MobileJobStatus,
-    pub events: Vec<MobileJobEvent>,
+    pub kind: ArchiveJobKind,
+    pub status: ArchiveJobStatus,
+    pub events: Vec<ArchiveJobEvent>,
     pub next_cursor: u64,
     pub min_retained_sequence: u64,
     pub is_terminal: bool,
@@ -744,7 +753,7 @@ pub struct CancelJobRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelJobResult {
     pub job_id: String,
-    pub status: MobileJobStatus,
+    pub status: ArchiveJobStatus,
     pub cancel_requested: bool,
 }
 

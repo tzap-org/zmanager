@@ -15,18 +15,19 @@ use zmanager_core::manifest;
 use zmanager_core::safety::{ExtractionPolicy, ExtractionSafetyPlanner};
 
 use crate::ffi::error::{
-    ERROR_INVALID_REQUEST, ERROR_OPERATION_FAILED, ERROR_UNSUPPORTED_FORMAT, WARNING_LAUNCH_GATED_FORMAT, bridge_error, bridge_error_from_mobile,
+    ERROR_INVALID_REQUEST, ERROR_OPERATION_FAILED, ERROR_UNSUPPORTED_FORMAT, WARNING_LAUNCH_GATED_FORMAT, bridge_error, bridge_error_from_archive,
     bridge_warning, bridge_warning_with_code, hint, map_archive_browser_error, map_plan_error,
 };
 use crate::ffi::ops::jobs::{
-    CreateJobInput, ExtractJobInput, PlanEntryOutcome, RegistryJobEventSink, TestArchiveReport, create_plan_options, create_verify_supported, job_registry,
-    map_collision_policy, map_manifest_file_type, mobile_create_job_kind, mobile_extract_job_kind, plan_browser_entry, run_create_job, run_extract_job,
+    CreateJobInput, ExtractJobInput, PlanEntryOutcome, RegistryJobEventSink, TestArchiveReport, archive_create_job_kind, archive_extract_job_kind,
+    create_plan_options, create_verify_supported, job_registry, map_collision_policy, map_manifest_file_type, plan_browser_entry, run_create_job,
+    run_extract_job,
 };
 use crate::ffi::session::session_registry;
 use crate::ffi::types::{
     ArchiveEntry, ArchiveEntryKind, ArchiveFormat, ArchiveSessionCloseRequest, ArchiveSessionCloseResult, ArchiveSessionEntry, ArchiveSessionExtractRequest,
     ArchiveSessionExtractResult, ArchiveSessionListRequest, ArchiveSessionListResult, ArchiveSessionOpenRequest, ArchiveSessionOpenResult, BridgeError,
-    BridgeSeverity, CancelJobRequest, CancelJobResult, ClearSensitiveStateResult, CreatePlanEntry, DetectArchiveRequest, DetectArchiveResult,
+    BridgeInfo, BridgeSeverity, CancelJobRequest, CancelJobResult, ClearSensitiveStateResult, CreatePlanEntry, DetectArchiveRequest, DetectArchiveResult,
     ExtractionCollisionPolicy, ExtractionPlanEntryStatus, FormatDescriptor, HealthcheckResult, ListArchiveRequest, ListArchiveResult, ListFormatsResult,
     MaterializePreviewRequest, MaterializePreviewResult, PlanCreateRequest, PlanCreateResult, PlanExtractRequest, PlanExtractResult, PollJobEventsRequest,
     PollJobEventsResult, StartCreateRequest, StartExtractRequest, StartJobResult, TestArchiveRequest, TestArchiveResult, ZmanagerGuiError, usize_to_u64,
@@ -42,6 +43,26 @@ fn map_archive_session_error(error: zmanager_core::engine::ArchiveError) -> Zman
         return bridge_error(ERROR_INVALID_REQUEST, error.message, hint("Open a new archive session before using this entry."), BridgeSeverity::Warning, false);
     }
     crate::ffi::error::map_archive_engine_error(error)
+}
+
+const ARCHIVE_BRIDGE_API_MAJOR: u32 = 1;
+const ARCHIVE_BRIDGE_API_MINOR: u32 = 0;
+
+#[allow(non_snake_case)]
+pub fn bridgeInfo() -> BridgeInfo {
+    let mut capabilities = vec!["archive.inspect.v1", "archive.sessions.v1", "archive.jobs.v1", "tzap.archive-metadata.v1"];
+    if cfg!(feature = "tzap-online") {
+        capabilities.push("tzap.hosted-identity.v1");
+    }
+    if cfg!(feature = "localsend") {
+        capabilities.push("localsend.v1");
+    }
+    BridgeInfo {
+        api_major: ARCHIVE_BRIDGE_API_MAJOR,
+        api_minor: ARCHIVE_BRIDGE_API_MINOR,
+        build_version: env!("CARGO_PKG_VERSION").to_owned(),
+        capabilities: capabilities.into_iter().map(str::to_owned).collect(),
+    }
 }
 
 const MAX_RETAINED_EXTRACTION_PLANS: usize = 64;
@@ -232,8 +253,10 @@ pub fn detectArchive(request: DetectArchiveRequest) -> Result<DetectArchiveResul
     let (can_list, can_extract, can_create) = format_capabilities(format);
 
     if matches!(format, ArchiveFormat::Xip) {
-        warnings
-            .push(bridge_warning_with_code(WARNING_LAUNCH_GATED_FORMAT, "This launch-scope format must be handled by zmanager-core before mobile exposes it."));
+        warnings.push(bridge_warning_with_code(
+            WARNING_LAUNCH_GATED_FORMAT,
+            "This launch-scope format must be handled by zmanager-core before this build advertises it.",
+        ));
     }
 
     Ok(DetectArchiveResult {
@@ -542,9 +565,9 @@ pub fn startCreate(request: StartCreateRequest) -> Result<StartJobResult, Zmanag
     let password = sanitize_password(request.password);
     let contains_sensitive_input = password.is_some();
     let token = CancellationToken::new();
-    let kind = mobile_create_job_kind(request.format);
+    let kind = archive_create_job_kind(request.format);
     let registry = job_registry();
-    let result = registry.create_job(kind, token.clone(), contains_sensitive_input);
+    let result = registry.create_job(kind, token.clone(), contains_sensitive_input)?;
     let job_id = result.job_id.clone();
     let input = CreateJobInput {
         source_paths: source_paths.iter().map(PathBuf::from).collect(),
@@ -599,7 +622,7 @@ pub fn startCreate(request: StartCreateRequest) -> Result<StartJobResult, Zmanag
 }
 
 fn extraction_worker_error(error: ZmanagerGuiError) -> BridgeError {
-    let error = bridge_error_from_mobile(error);
+    let error = bridge_error_from_archive(error);
     if matches!(error.code.as_str(), "io_error" | "not_found" | ERROR_OPERATION_FAILED) {
         BridgeError {
             code: error.code,
@@ -614,7 +637,7 @@ fn extraction_worker_error(error: ZmanagerGuiError) -> BridgeError {
 }
 
 fn create_worker_error(error: ZmanagerGuiError) -> BridgeError {
-    bridge_error_from_mobile(error)
+    bridge_error_from_archive(error)
 }
 
 #[allow(non_snake_case)]
@@ -640,7 +663,7 @@ pub fn startExtract(request: StartExtractRequest) -> Result<StartJobResult, Zman
     if !can_extract {
         return Err(bridge_error(
             ERROR_UNSUPPORTED_FORMAT,
-            format!("{} extraction is not exposed by zmanager-core for mobile yet.", format_label(format)),
+            format!("{} extraction is not available in this build.", format_label(format)),
             None,
             BridgeSeverity::Warning,
             false,
@@ -648,9 +671,9 @@ pub fn startExtract(request: StartExtractRequest) -> Result<StartJobResult, Zman
     }
 
     let token = CancellationToken::new();
-    let kind = mobile_extract_job_kind(path, format);
+    let kind = archive_extract_job_kind(path, format);
     let registry = job_registry();
-    let result = registry.create_job(kind, token.clone(), password.is_some());
+    let result = registry.create_job(kind, token.clone(), password.is_some())?;
     let job_id = result.job_id.clone();
     let input =
         ExtractJobInput { archive_path, destination_root, password, selected_paths, strip_components, collision_policy: request.collision_policy, format };

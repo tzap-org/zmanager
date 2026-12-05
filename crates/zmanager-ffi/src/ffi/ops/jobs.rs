@@ -1,10 +1,10 @@
 //! Background job registry and the create/extract job runners.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use zmanager_core::archive_browser::{self, BrowserEntry, BrowserEntryKind, BrowserExtractOptions};
+use zmanager_core::archive_browser::{self, BrowserEntry, BrowserEntryKind, BrowserExtractJob, BrowserExtractOptions};
 use zmanager_core::engine::{
     AppleArchiveCreateOptions, ArchiveSource, OpenOptions, SevenZCreateOptions, TarGzCreateOptions, TarZstdCreateOptions, TzapCreateOptions, TzapKeySource,
     TzapX509SigningOptions, ZipCreateOptions, create_default_engine,
@@ -17,37 +17,39 @@ use zmanager_core::safety::{
 use zmanager_core::secrets::SecretString;
 
 use crate::ffi::error::{
-    ERROR_CANCELLED, ERROR_NOT_FOUND, bridge_error, bridge_error_from_mobile, bridge_warning, cancelled_bridge_error, hint, map_archive_browser_error,
-    map_archive_engine_error,
+    ERROR_CANCELLED, ERROR_NOT_FOUND, ERROR_RESOURCE_LIMIT, bridge_error, bridge_error_from_archive, bridge_warning, cancelled_bridge_error, hint,
+    map_archive_browser_error, map_archive_engine_error,
 };
-use crate::ffi::event::{cancelled_event, completed_event_from_summary, failed_event, mobile_event_from_core_event};
+use crate::ffi::event::{archive_job_event_from_core_event, cancelled_event, completed_event_from_summary, failed_event};
 use crate::ffi::ops::archive::{selected_path_matches, testArchive};
 use crate::ffi::types::{
-    ArchiveEntryKind, ArchiveFormat, BridgeError, BridgeSeverity, CancelJobRequest, CancelJobResult, ClearSensitiveStateResult, CreateArchiveFormat,
-    ExtractionCollisionPolicy, ExtractionPlanEntry, ExtractionPlanEntryStatus, JobTerminalSummary, MobileJobEvent, MobileJobEventKind, MobileJobKind,
-    MobileJobStatus, PollJobEventsRequest, PollJobEventsResult, StartJobResult, TestArchiveRequest, ZmanagerGuiError, usize_to_u64,
+    ArchiveEntryKind, ArchiveFormat, ArchiveJobEvent, ArchiveJobEventKind, ArchiveJobKind, ArchiveJobStatus, BridgeError, BridgeSeverity, CancelJobRequest,
+    CancelJobResult, ClearSensitiveStateResult, CreateArchiveFormat, ExtractionCollisionPolicy, ExtractionPlanEntry, ExtractionPlanEntryStatus,
+    JobTerminalSummary, PollJobEventsRequest, PollJobEventsResult, StartJobResult, TestArchiveRequest, ZmanagerGuiError, usize_to_u64,
 };
 use crate::ffi::util::map_browser_entry_kind;
 
 pub(crate) const MAX_EVENTS_PER_JOB: usize = 512;
+const MAX_RETAINED_JOBS: usize = 128;
 
-static JOB_REGISTRY: OnceLock<Arc<MobileJobRegistry>> = OnceLock::new();
+static JOB_REGISTRY: OnceLock<Arc<ArchiveJobRegistry>> = OnceLock::new();
 
 #[derive(Default)]
-pub(crate) struct MobileJobRegistry {
-    pub(crate) inner: Mutex<MobileJobRegistryInner>,
+pub(crate) struct ArchiveJobRegistry {
+    pub(crate) inner: Mutex<ArchiveJobRegistryInner>,
 }
 
 #[derive(Default)]
-pub(crate) struct MobileJobRegistryInner {
+pub(crate) struct ArchiveJobRegistryInner {
     pub(crate) next_job_index: u64,
-    pub(crate) jobs: HashMap<String, MobileJobRecord>,
+    pub(crate) jobs: HashMap<String, ArchiveJobRecord>,
+    job_order: VecDeque<String>,
 }
 
-pub(crate) struct MobileJobRecord {
-    kind: MobileJobKind,
-    status: MobileJobStatus,
-    events: VecDeque<MobileJobEvent>,
+pub(crate) struct ArchiveJobRecord {
+    kind: ArchiveJobKind,
+    status: ArchiveJobStatus,
+    events: VecDeque<ArchiveJobEvent>,
     next_sequence: u64,
     token: CancellationToken,
     terminal_summary: Option<JobTerminalSummary>,
@@ -55,7 +57,7 @@ pub(crate) struct MobileJobRecord {
 }
 
 pub(crate) struct RegistryJobEventSink {
-    pub(crate) registry: Arc<MobileJobRegistry>,
+    pub(crate) registry: Arc<ArchiveJobRegistry>,
     pub(crate) job_id: String,
 }
 
@@ -65,24 +67,48 @@ impl jobs::JobEventSink for RegistryJobEventSink {
     }
 }
 
-impl MobileJobRegistry {
+impl ArchiveJobRegistry {
     /// Returns the registry state, recovering from a poisoned mutex. The
     /// inner state is a plain job map whose records are individually
     /// consistent, so recovering is safe; a panic while holding the lock
     /// must not permanently disable the job registry.
-    fn lock_inner(&self) -> std::sync::MutexGuard<'_, MobileJobRegistryInner> {
+    fn lock_inner(&self) -> std::sync::MutexGuard<'_, ArchiveJobRegistryInner> {
         self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub(crate) fn create_job(&self, kind: MobileJobKind, token: CancellationToken, contains_sensitive_input: bool) -> StartJobResult {
+    pub(crate) fn create_job(
+        &self,
+        kind: ArchiveJobKind,
+        token: CancellationToken,
+        contains_sensitive_input: bool,
+    ) -> Result<StartJobResult, ZmanagerGuiError> {
         let mut inner = self.lock_inner();
-        inner.next_job_index = inner.next_job_index.saturating_add(1);
+        while inner.jobs.len() >= MAX_RETAINED_JOBS {
+            let terminal_index = inner.job_order.iter().position(|job_id| inner.jobs.get(job_id).is_some_and(|job| job.status.is_terminal()));
+            let Some(index) = terminal_index else {
+                return Err(bridge_error(
+                    ERROR_RESOURCE_LIMIT,
+                    "Too many archive jobs are active.",
+                    hint("Wait for an active job to finish, then start another operation."),
+                    BridgeSeverity::Warning,
+                    true,
+                ));
+            };
+            if let Some(expired_job_id) = inner.job_order.remove(index) {
+                inner.jobs.remove(&expired_job_id);
+            }
+        }
+
+        inner.next_job_index = inner
+            .next_job_index
+            .checked_add(1)
+            .ok_or_else(|| bridge_error(ERROR_RESOURCE_LIMIT, "No more archive job IDs are available in this process.", None, BridgeSeverity::Error, false))?;
         let job_id = format!("job-{}-{}", std::process::id(), inner.next_job_index);
         inner.jobs.insert(
             job_id.clone(),
-            MobileJobRecord {
+            ArchiveJobRecord {
                 kind,
-                status: MobileJobStatus::Queued,
+                status: ArchiveJobStatus::Queued,
                 events: VecDeque::new(),
                 next_sequence: 1,
                 token,
@@ -90,8 +116,9 @@ impl MobileJobRegistry {
                 contains_sensitive_input,
             },
         );
+        inner.job_order.push_back(job_id.clone());
 
-        StartJobResult { job_id, kind, status: MobileJobStatus::Queued }
+        Ok(StartJobResult { job_id, kind, status: ArchiveJobStatus::Queued })
     }
 
     pub(crate) fn poll_events(&self, request: PollJobEventsRequest) -> Result<PollJobEventsResult, ZmanagerGuiError> {
@@ -100,7 +127,7 @@ impl MobileJobRegistry {
             bridge_error(ERROR_NOT_FOUND, "Job not found.", hint("The job may have been created in a previous app process."), BridgeSeverity::Warning, false)
         })?;
 
-        let events: Vec<MobileJobEvent> = record.events.iter().filter(|event| event.sequence > request.cursor).cloned().collect();
+        let events: Vec<ArchiveJobEvent> = record.events.iter().filter(|event| event.sequence > request.cursor).cloned().collect();
         let next_cursor = events.last().map(|event| event.sequence).unwrap_or(request.cursor);
         let min_retained_sequence = record.events.front().map(|event| event.sequence).unwrap_or(record.next_sequence);
 
@@ -152,6 +179,8 @@ impl MobileJobRegistry {
 
             true
         });
+        let retained_job_ids: HashSet<_> = inner.jobs.keys().cloned().collect();
+        inner.job_order.retain(|job_id| retained_job_ids.contains(job_id));
 
         ClearSensitiveStateResult { cleared_terminal_jobs, cancel_requested_jobs, retained_active_jobs }
     }
@@ -161,7 +190,7 @@ impl MobileJobRegistry {
         let Some(record) = inner.jobs.get_mut(job_id) else {
             return;
         };
-        let Some(event) = mobile_event_from_core_event(event) else {
+        let Some(event) = archive_job_event_from_core_event(event) else {
             return;
         };
         Self::append_event(record, event);
@@ -184,11 +213,11 @@ impl MobileJobRegistry {
             return;
         };
 
-        if matches!(record.status, MobileJobStatus::Cancelled) {
+        if matches!(record.status, ArchiveJobStatus::Cancelled) {
             return;
         }
 
-        if matches!(record.events.back().map(|event| event.event_type), Some(MobileJobEventKind::Failed)) {
+        if matches!(record.events.back().map(|event| event.event_type), Some(ArchiveJobEventKind::Failed)) {
             if let Some(event) = record.events.back_mut() {
                 event.message = Some(error.message.clone());
                 event.error = Some(error);
@@ -205,20 +234,21 @@ impl MobileJobRegistry {
         }
     }
 
-    fn append_event(record: &mut MobileJobRecord, mut event: MobileJobEvent) {
-        if record.status.is_terminal() && matches!(event.event_type, MobileJobEventKind::Completed | MobileJobEventKind::Failed | MobileJobEventKind::Cancelled)
+    fn append_event(record: &mut ArchiveJobRecord, mut event: ArchiveJobEvent) {
+        if record.status.is_terminal()
+            && matches!(event.event_type, ArchiveJobEventKind::Completed | ArchiveJobEventKind::Failed | ArchiveJobEventKind::Cancelled)
         {
             return;
         }
 
         match event.event_type {
-            MobileJobEventKind::Started => {
+            ArchiveJobEventKind::Started => {
                 if !record.status.is_terminal() {
-                    record.status = MobileJobStatus::Running;
+                    record.status = ArchiveJobStatus::Running;
                 }
             }
-            MobileJobEventKind::Completed => {
-                record.status = MobileJobStatus::Completed;
+            ArchiveJobEventKind::Completed => {
+                record.status = ArchiveJobStatus::Completed;
                 if record.terminal_summary.is_none() {
                     record.terminal_summary = Some(JobTerminalSummary {
                         written_entries: event.entries.unwrap_or(0),
@@ -236,9 +266,9 @@ impl MobileJobRegistry {
                     });
                 }
             }
-            MobileJobEventKind::Failed => record.status = MobileJobStatus::Failed,
-            MobileJobEventKind::Cancelled => record.status = MobileJobStatus::Cancelled,
-            MobileJobEventKind::EntryStarted | MobileJobEventKind::BytesProcessed | MobileJobEventKind::EntryFinished | MobileJobEventKind::Warning => {}
+            ArchiveJobEventKind::Failed => record.status = ArchiveJobStatus::Failed,
+            ArchiveJobEventKind::Cancelled => record.status = ArchiveJobStatus::Cancelled,
+            ArchiveJobEventKind::EntryStarted | ArchiveJobEventKind::BytesProcessed | ArchiveJobEventKind::EntryFinished | ArchiveJobEventKind::Warning => {}
         }
 
         event.sequence = record.next_sequence;
@@ -247,6 +277,43 @@ impl MobileJobRegistry {
         while record.events.len() > MAX_EVENTS_PER_JOB {
             record.events.pop_front();
         }
+    }
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+
+    #[test]
+    fn registry_bounds_retained_jobs_and_evicts_oldest_terminal_job() {
+        let registry = ArchiveJobRegistry::default();
+        let kind = ArchiveJobKind::ZipExtract;
+        let mut job_ids = Vec::new();
+
+        for _ in 0..MAX_RETAINED_JOBS {
+            let job = registry.create_job(kind, CancellationToken::new(), false).expect("job should fit under the registry limit");
+            job_ids.push(job.job_id);
+        }
+
+        let error = registry.create_job(kind, CancellationToken::new(), false).expect_err("all active jobs must enforce the retention limit");
+        assert!(matches!(error, ZmanagerGuiError::Bridge { code, .. } if code == ERROR_RESOURCE_LIMIT));
+
+        registry.finish_with_error(
+            &job_ids[0],
+            BridgeError {
+                code: ERROR_CANCELLED.to_owned(),
+                message: "cancelled".to_owned(),
+                recovery_hint: None,
+                severity: BridgeSeverity::Info,
+                retryable: false,
+            },
+        );
+        let _ = registry.create_job(kind, CancellationToken::new(), false).expect("a terminal job should be evicted to make room");
+
+        let inner = registry.lock_inner();
+        assert_eq!(inner.jobs.len(), MAX_RETAINED_JOBS);
+        assert!(!inner.jobs.contains_key(&job_ids[0]));
+        assert!(inner.jobs.contains_key(job_ids.last().expect("at least one job was created")));
     }
 }
 
@@ -282,8 +349,8 @@ pub(crate) struct CreateJobInput {
     pub(crate) tzap_identity_password: Option<String>,
 }
 
-pub(crate) fn job_registry() -> Arc<MobileJobRegistry> {
-    JOB_REGISTRY.get_or_init(|| Arc::new(MobileJobRegistry::default())).clone()
+pub(crate) fn job_registry() -> Arc<ArchiveJobRegistry> {
+    JOB_REGISTRY.get_or_init(|| Arc::new(ArchiveJobRegistry::default())).clone()
 }
 
 pub(crate) fn run_create_job(
@@ -522,8 +589,6 @@ fn run_selected_extract_job(
     sink.emit(CoreJobEvent::Started { kind: core_extract_job_kind(archive_path, input.format), total_bytes: total_bytes.0.then_some(total_bytes.1) });
 
     let selected_entry_paths: Vec<String> = entries.iter().map(|entry| entry.path.clone()).collect();
-    let mut written_entries = 0usize;
-    let mut written_bytes = 0u64;
     let options = BrowserExtractOptions {
         password,
         overwrite: map_collision_policy(input.collision_policy),
@@ -531,21 +596,22 @@ fn run_selected_extract_job(
         ..Default::default()
     };
 
-    let extracted = archive_browser::extract_selected_entries_from_engine_handle(&mut handle, &selected_entry_paths, destination_root, options)
-        .map_err(map_archive_browser_error)?;
-
-    for (entry_path, report) in extracted {
-        if token.is_cancelled() {
-            sink.emit(CoreJobEvent::Cancelled { message: "job cancelled".to_string() });
+    let extracted = match archive_browser::extract_selected_entries_from_engine_handle_with_job(
+        &mut handle,
+        &selected_entry_paths,
+        destination_root,
+        options,
+        BrowserExtractJob { cancellation: Some(token.clone()), event_sink: Some(sink) },
+    ) {
+        Ok(extracted) => extracted,
+        Err(archive_browser::ArchiveBrowserError::Engine { source, .. }) if source.kind == zmanager_core::engine::ErrorKind::Cancelled => {
+            sink.emit(CoreJobEvent::Cancelled { message: source.message });
             return Err(cancelled_bridge_error("Extraction job was cancelled."));
         }
-
-        let entry_size = entries.iter().find(|entry| entry.path == entry_path).and_then(|entry| entry.size);
-        sink.emit(CoreJobEvent::EntryStarted { path: entry_path.clone(), bytes: entry_size });
-        written_entries = written_entries.saturating_add(1);
-        written_bytes = written_bytes.saturating_add(report.written_bytes);
-        sink.emit(CoreJobEvent::EntryFinished { path: entry_path, bytes: report.written_bytes });
-    }
+        Err(error) => return Err(map_archive_browser_error(error)),
+    };
+    let written_entries = extracted.len();
+    let written_bytes = extracted.iter().fold(0_u64, |total, (_, report)| total.saturating_add(report.written_bytes));
 
     sink.emit(CoreJobEvent::Completed { entries: written_entries, bytes: written_bytes });
 
@@ -652,7 +718,7 @@ pub(crate) fn plan_browser_entry(planner: &mut ExtractionSafetyPlanner<'_>, entr
         BrowserEntryKind::Directory => ExtractionEntryKind::Directory,
         BrowserEntryKind::Symlink | BrowserEntryKind::Hardlink => {
             let Some(link_target) = entry.link_target.as_deref() else {
-                let reason = "Link target metadata is required before mobile can safely plan this entry.";
+                let reason = "Link target metadata is required before the entry can be planned safely.";
                 let archive_path = entry.path.clone();
                 return PlanEntryOutcome::EntryWithWarning {
                     plan_entry: blocked_plan_entry(entry, kind, reason),
@@ -666,7 +732,7 @@ pub(crate) fn plan_browser_entry(planner: &mut ExtractionSafetyPlanner<'_>, entr
                 ExtractionEntryKind::Hardlink { target }
             };
             // Link targets are validated by the same Rust safety planner as
-            // ordinary paths; do not treat them as an opaque mobile-only
+            // ordinary paths; do not treat them as an opaque app-specific
             // restriction.
             let safety_entry = ExtractionEntry {
                 archive_path: entry.path.clone(),
@@ -703,7 +769,7 @@ pub(crate) fn plan_browser_entry(planner: &mut ExtractionSafetyPlanner<'_>, entr
             };
         }
         BrowserEntryKind::Special => {
-            return PlanEntryOutcome::Entry(blocked_plan_entry(entry, kind, "Special files are blocked by the mobile extraction policy."));
+            return PlanEntryOutcome::Entry(blocked_plan_entry(entry, kind, "Special files are blocked by the shared extraction policy."));
         }
     };
 
@@ -855,7 +921,7 @@ fn apply_create_verification(summary: &mut JobTerminalSummary, destination: &Pat
             summary.warnings.extend(report.warnings);
         }
         Err(error) => {
-            let error = bridge_error_from_mobile(error);
+            let error = bridge_error_from_archive(error);
             summary.verified = Some(false);
             summary.warnings.push(error.clone());
             sink.emit(CoreJobEvent::Warning { message: format!("Created archive verification failed: {}", error.message) });
@@ -863,14 +929,14 @@ fn apply_create_verification(summary: &mut JobTerminalSummary, destination: &Pat
     }
 }
 
-pub(crate) fn mobile_create_job_kind(format: CreateArchiveFormat) -> MobileJobKind {
+pub(crate) fn archive_create_job_kind(format: CreateArchiveFormat) -> ArchiveJobKind {
     match format {
-        CreateArchiveFormat::Zip => MobileJobKind::ZipCreate,
-        CreateArchiveFormat::SevenZ => MobileJobKind::SevenZCreate,
-        CreateArchiveFormat::TarZst => MobileJobKind::TarZstdCreate,
-        CreateArchiveFormat::TarGz => MobileJobKind::TarGzCreate,
-        CreateArchiveFormat::Tzap => MobileJobKind::TzapCreate,
-        CreateArchiveFormat::AppleArchive => MobileJobKind::AppleArchiveCreate,
+        CreateArchiveFormat::Zip => ArchiveJobKind::ZipCreate,
+        CreateArchiveFormat::SevenZ => ArchiveJobKind::SevenZCreate,
+        CreateArchiveFormat::TarZst => ArchiveJobKind::TarZstdCreate,
+        CreateArchiveFormat::TarGz => ArchiveJobKind::TarGzCreate,
+        CreateArchiveFormat::Tzap => ArchiveJobKind::TzapCreate,
+        CreateArchiveFormat::AppleArchive => ArchiveJobKind::AppleArchiveCreate,
     }
 }
 
@@ -883,8 +949,8 @@ pub(crate) fn map_manifest_file_type(file_type: ManifestFileType) -> ArchiveEntr
     }
 }
 
-pub(crate) fn mobile_extract_job_kind(path: &Path, format: ArchiveFormat) -> MobileJobKind {
-    mobile_job_kind_from_core(core_extract_job_kind(path, format))
+pub(crate) fn archive_extract_job_kind(path: &Path, format: ArchiveFormat) -> ArchiveJobKind {
+    archive_job_kind_from_core(core_extract_job_kind(path, format))
 }
 
 fn core_extract_job_kind(path: &Path, format: ArchiveFormat) -> CoreJobKind {
@@ -900,21 +966,21 @@ fn core_extract_job_kind(path: &Path, format: ArchiveFormat) -> CoreJobKind {
     zmanager_core::engine::FormatId::from_archive_format_kind(kind).map_or(CoreJobKind::ArchiveExtract, zmanager_core::engine::FormatId::extract_job_kind)
 }
 
-pub(crate) fn mobile_job_kind_from_core(kind: CoreJobKind) -> MobileJobKind {
+pub(crate) fn archive_job_kind_from_core(kind: CoreJobKind) -> ArchiveJobKind {
     match kind {
-        CoreJobKind::ZipCreate => MobileJobKind::ZipCreate,
-        CoreJobKind::ZipExtract => MobileJobKind::ZipExtract,
-        CoreJobKind::SevenZCreate => MobileJobKind::SevenZCreate,
-        CoreJobKind::SevenZExtract => MobileJobKind::SevenZExtract,
-        CoreJobKind::RarExtract => MobileJobKind::RarExtract,
-        CoreJobKind::TarZstdCreate => MobileJobKind::TarZstdCreate,
-        CoreJobKind::TarZstdExtract => MobileJobKind::TarZstdExtract,
-        CoreJobKind::TzapCreate => MobileJobKind::TzapCreate,
-        CoreJobKind::TzapExtract => MobileJobKind::TzapExtract,
-        CoreJobKind::AppleArchiveCreate => MobileJobKind::AppleArchiveCreate,
-        CoreJobKind::AppleArchiveExtract => MobileJobKind::AppleArchiveExtract,
-        CoreJobKind::ArchiveExtract => MobileJobKind::ArchiveExtract,
-        CoreJobKind::RawStreamExtract => MobileJobKind::RawStreamExtract,
-        CoreJobKind::TarGzCreate => MobileJobKind::TarGzCreate,
+        CoreJobKind::ZipCreate => ArchiveJobKind::ZipCreate,
+        CoreJobKind::ZipExtract => ArchiveJobKind::ZipExtract,
+        CoreJobKind::SevenZCreate => ArchiveJobKind::SevenZCreate,
+        CoreJobKind::SevenZExtract => ArchiveJobKind::SevenZExtract,
+        CoreJobKind::RarExtract => ArchiveJobKind::RarExtract,
+        CoreJobKind::TarZstdCreate => ArchiveJobKind::TarZstdCreate,
+        CoreJobKind::TarZstdExtract => ArchiveJobKind::TarZstdExtract,
+        CoreJobKind::TzapCreate => ArchiveJobKind::TzapCreate,
+        CoreJobKind::TzapExtract => ArchiveJobKind::TzapExtract,
+        CoreJobKind::AppleArchiveCreate => ArchiveJobKind::AppleArchiveCreate,
+        CoreJobKind::AppleArchiveExtract => ArchiveJobKind::AppleArchiveExtract,
+        CoreJobKind::ArchiveExtract => ArchiveJobKind::ArchiveExtract,
+        CoreJobKind::RawStreamExtract => ArchiveJobKind::RawStreamExtract,
+        CoreJobKind::TarGzCreate => ArchiveJobKind::TarGzCreate,
     }
 }

@@ -271,8 +271,8 @@ restrictions.
 - `crates/zmanager-cli`: user-facing `zm` command.
 - `crates/zmanager-core`: archive planning, creation, extraction, listing,
   testing, safety checks, and the engine-owned adapter/session registry.
-- `crates/zmanager-ffi`: UniFFI-generated archive/session/job bridge consumed by
-  the desktop and mobile GUI apps.
+- `crates/zmanager-ffi`: versioned UniFFI archive bridge consumed by the Swift
+  GUI and mobile apps. The Tauri desktop app calls `zmanager-core` directly.
 - `crates/zmanager-unrar`: bundled extraction-only UnRAR bridge for passworded
   RAR extraction.
 - `crates/zmanager-wim`: publishable WIM parser and resource decoder for stored,

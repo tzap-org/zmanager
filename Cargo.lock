@@ -6276,6 +6276,7 @@ dependencies = [
 name = "zmanager-tzap-hosted"
 version = "2.3.1-dev"
 dependencies = [
+ "apple-native-keyring-store",
  "base64 0.22.1",
  "keyring",
  "num-bigint",

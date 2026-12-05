@@ -15,6 +15,7 @@ use zmanager_localsend::LocalSendBridgeError;
 
 pub(crate) const ERROR_INVALID_REQUEST: &str = "invalid_request";
 pub(crate) const ERROR_NOT_FOUND: &str = "not_found";
+pub(crate) const ERROR_RESOURCE_LIMIT: &str = "resource_limit_exceeded";
 pub(crate) const ERROR_PASSWORD_REQUIRED: &str = "password_required";
 pub(crate) const ERROR_INVALID_PASSWORD: &str = "invalid_password";
 pub(crate) const ERROR_UNSAFE_ARCHIVE: &str = "unsafe_archive";
@@ -232,7 +233,7 @@ pub(crate) fn cancelled_bridge_error(message: impl Into<String>) -> ZmanagerGuiE
     bridge_error(ERROR_CANCELLED, message, None, BridgeSeverity::Info, true)
 }
 
-pub(crate) fn bridge_error_from_mobile(error: ZmanagerGuiError) -> BridgeError {
+pub(crate) fn bridge_error_from_archive(error: ZmanagerGuiError) -> BridgeError {
     match error {
         ZmanagerGuiError::Bridge { code, user_message, recovery_hint, severity, retryable } => {
             BridgeError { code, message: user_message, recovery_hint, severity, retryable }
