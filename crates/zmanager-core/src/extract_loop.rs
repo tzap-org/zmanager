@@ -147,7 +147,15 @@ where
         )?,
         ExtractionDecision::Skip { reason, .. } => {
             materialize(EntryAction::Skip, report, context.as_deref_mut())?;
-            skip_entry(report, context.as_deref_mut(), format!("skipped {}: {reason}", safety_entry.archive_path));
+            // A directory entry removed by strip-components is metadata for
+            // the discarded archive root. This is expected when flattening a
+            // single-root archive and does not mean extracted content was
+            // lost. Still consume it, but do not report a partial extraction.
+            let expected_stripped_root =
+                matches!(&safety_entry.kind, crate::safety::ExtractionEntryKind::Directory) && reason == "path removed by strip-components policy";
+            if !expected_stripped_root {
+                skip_entry(report, context.as_deref_mut(), format!("skipped {}: {reason}", safety_entry.archive_path));
+            }
             0
         }
     };

@@ -10,6 +10,32 @@ namespace zmanager {
     [Throws=ZmanagerGuiError]
     MaterializePreviewResult materializePreview(MaterializePreviewRequest request);
 
+    [Throws=ZmanagerGuiError]
+    ArchiveSessionOpenResult openArchiveSession(ArchiveSessionOpenRequest request);
+    [Throws=ZmanagerGuiError]
+    ArchiveSessionListResult listArchiveSession(ArchiveSessionListRequest request);
+    [Throws=ZmanagerGuiError]
+    ArchiveSessionExtractResult extractArchiveSessionEntry(ArchiveSessionExtractRequest request);
+    [Throws=ZmanagerGuiError]
+    ArchiveSessionCloseResult closeArchiveSession(ArchiveSessionCloseRequest request);
+    [Throws=ZmanagerGuiError]
+    TestArchiveResult testArchive(TestArchiveRequest request);
+    [Throws=ZmanagerGuiError]
+    MaterializePreviewResult materializePreview(MaterializePreviewRequest request);
+    [Throws=ZmanagerGuiError]
+    PlanExtractResult planExtract(PlanExtractRequest request);
+    [Throws=ZmanagerGuiError]
+    PlanCreateResult planCreate(PlanCreateRequest request);
+    [Throws=ZmanagerGuiError]
+    StartJobResult startCreate(StartCreateRequest request);
+    [Throws=ZmanagerGuiError]
+    StartJobResult startExtract(StartExtractRequest request);
+    [Throws=ZmanagerGuiError]
+    PollJobEventsResult pollJobEvents(PollJobEventsRequest request);
+    [Throws=ZmanagerGuiError]
+    CancelJobResult cancelJob(CancelJobRequest request);
+    ClearSensitiveStateResult clearSensitiveState();
+
     // TZAP service endpoints. Each returns a JSON response envelope
     // documented by the zmanager-core `tzap_service` module.
     string tzapPublicMetadataSummary(string archive_path);
@@ -470,4 +496,286 @@ dictionary TzapDocumentVerifyResult {
 [Error]
 interface ZmanagerGuiError {
     Bridge(string code, string user_message, string? recovery_hint, BridgeSeverity severity, boolean retryable);
+};
+
+// Shared archive planning and job DTOs used by native desktop consumers.
+
+dictionary ArchiveSessionOpenRequest {
+    string archive_path;
+    string? password;
+};
+
+dictionary ArchiveSessionOpenResult {
+    string session_id;
+};
+
+dictionary ArchiveSessionListRequest {
+    string session_id;
+};
+
+dictionary ArchiveSessionEntry {
+    u64 entry_id;
+    string path;
+    ArchiveEntryKind kind;
+    u64? size;
+};
+
+dictionary ArchiveSessionListResult {
+    string session_id;
+    sequence<ArchiveSessionEntry> entries;
+};
+
+dictionary ArchiveSessionExtractRequest {
+    string session_id;
+    u64 entry_id;
+    string destination_root;
+    ExtractionCollisionPolicy collision_policy;
+};
+
+dictionary ArchiveSessionExtractResult {
+    string session_id;
+    u64 entry_id;
+    u64 written_bytes;
+    sequence<BridgeError> warnings;
+};
+
+dictionary ArchiveSessionCloseRequest {
+    string session_id;
+};
+
+dictionary ArchiveSessionCloseResult {
+    string session_id;
+};
+
+enum ExtractionCollisionPolicy {
+    "Refuse",
+    "Replace",
+    "Rename"
+};
+
+enum ExtractionPlanEntryStatus {
+    "Write",
+    "Skip",
+    "Block"
+};
+
+dictionary PlanExtractRequest {
+    string archive_path;
+    string destination_root;
+    string? password;
+    sequence<string> selected_paths;
+    u64 strip_components;
+    ExtractionCollisionPolicy collision_policy;
+};
+
+dictionary ExtractionPlanEntry {
+    string archive_path;
+    string? normalized_path;
+    string? destination_path;
+    ArchiveEntryKind kind;
+    ExtractionPlanEntryStatus status;
+    string? reason;
+    u64? size;
+    u64? compressed_size;
+    boolean replace_existing;
+};
+
+dictionary PlanExtractResult {
+    string archive_path;
+    string destination_root;
+    ArchiveFormat format;
+    string format_label;
+    sequence<ExtractionPlanEntry> entries;
+    u64 total_entries;
+    u64 writable_entries;
+    u64 skipped_entries;
+    u64 blocked_entries;
+    u64? estimated_bytes;
+    boolean can_start;
+    sequence<BridgeError> warnings;
+    string plan_token;
+};
+
+enum CreateArchiveFormat {
+    "Zip",
+    "SevenZ",
+    "TarZst",
+    "TarGz",
+    "Tzap",
+    "AppleArchive"
+};
+
+dictionary PlanCreateRequest {
+    sequence<string> source_paths;
+    string destination_archive_path;
+    CreateArchiveFormat format;
+    string? password;
+    boolean preserve_metadata;
+    boolean replace_existing;
+    boolean clean_source;
+    boolean verify_after_create;
+};
+
+dictionary CreatePlanEntry {
+    string archive_path;
+    string source_path;
+    ArchiveEntryKind kind;
+    u64 size;
+};
+
+dictionary PlanCreateResult {
+    sequence<string> source_paths;
+    string destination_archive_path;
+    CreateArchiveFormat format;
+    string format_label;
+    sequence<CreatePlanEntry> entries;
+    u64 total_entries;
+    u64 total_bytes;
+    u64 excluded_entries;
+    u64 excluded_bytes;
+    boolean output_exists;
+    boolean replace_existing;
+    boolean encrypted;
+    boolean preserve_metadata;
+    boolean clean_source;
+    boolean verify_after_create;
+    boolean verify_supported;
+    boolean can_start;
+    sequence<BridgeError> warnings;
+};
+
+dictionary StartCreateRequest {
+    sequence<string> source_paths;
+    string destination_archive_path;
+    CreateArchiveFormat format;
+    string? password;
+    boolean preserve_metadata;
+    boolean replace_existing;
+    boolean clean_source;
+    boolean verify_after_create;
+    sequence<string> excluded_paths;
+    u32 level;
+    boolean encrypt_file_names;
+    u64? volume_size;
+    u8 recovery_percentage;
+    u8 volume_loss_tolerance;
+    string? tzap_signing_certificate;
+    string? tzap_signing_private_key;
+    sequence<string> tzap_signing_chain;
+    string? tzap_identity;
+    string? tzap_identity_password;
+};
+
+enum MobileJobStatus {
+    "Queued",
+    "Running",
+    "Completed",
+    "Failed",
+    "Cancelled"
+};
+
+enum MobileJobKind {
+    "ZipCreate",
+    "ZipExtract",
+    "SevenZCreate",
+    "SevenZExtract",
+    "RarExtract",
+    "TarZstdCreate",
+    "TarZstdExtract",
+    "TzapCreate",
+    "TzapExtract",
+    "AppleArchiveCreate",
+    "AppleArchiveExtract",
+    "ArchiveExtract",
+    "RawStreamExtract",
+    "TestArchive",
+    "TarGzCreate"
+};
+
+enum MobileJobEventKind {
+    "Started",
+    "EntryStarted",
+    "BytesProcessed",
+    "EntryFinished",
+    "Warning",
+    "Completed",
+    "Failed",
+    "Cancelled"
+};
+
+dictionary MobileJobEvent {
+    u64 sequence;
+    MobileJobEventKind event_type;
+    MobileJobKind? job_kind;
+    string? path;
+    u64? bytes;
+    u64? total_bytes;
+    u64? total_bytes_processed;
+    u64? entries;
+    u64? total_entries;
+    string? message;
+    BridgeError? error;
+};
+
+dictionary JobTerminalSummary {
+    u64 written_entries;
+    u64? skipped_entries;
+    boolean partial;
+    u64 written_bytes;
+    boolean? encrypted;
+    u64? volume_size;
+    u64? volume_count;
+    sequence<string> output_paths;
+    boolean? verified;
+    u64? verified_entries;
+    u64? verified_bytes;
+    sequence<BridgeError> warnings;
+};
+
+dictionary StartExtractRequest {
+    string archive_path;
+    string destination_root;
+    string? password;
+    sequence<string> selected_paths;
+    u64 strip_components;
+    ExtractionCollisionPolicy collision_policy;
+    string plan_token;
+};
+
+dictionary StartJobResult {
+    string job_id;
+    MobileJobKind kind;
+    MobileJobStatus status;
+};
+
+dictionary PollJobEventsRequest {
+    string job_id;
+    u64 cursor;
+};
+
+dictionary PollJobEventsResult {
+    string job_id;
+    MobileJobKind kind;
+    MobileJobStatus status;
+    sequence<MobileJobEvent> events;
+    u64 next_cursor;
+    u64 min_retained_sequence;
+    boolean is_terminal;
+    JobTerminalSummary? terminal_summary;
+};
+
+dictionary CancelJobRequest {
+    string job_id;
+};
+
+dictionary CancelJobResult {
+    string job_id;
+    MobileJobStatus status;
+    boolean cancel_requested;
+};
+
+dictionary ClearSensitiveStateResult {
+    u64 cleared_terminal_jobs;
+    u64 cancel_requested_jobs;
+    u64 retained_active_jobs;
 };

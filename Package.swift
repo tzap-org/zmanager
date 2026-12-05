@@ -30,7 +30,8 @@ let package = Package(
                 .linkedLibrary("iconv"),
                 .linkedLibrary("xml2"),
                 .linkedLibrary("c++"),
-                .linkedFramework("CoreFoundation")
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("SystemConfiguration")
             ]
         )
     ]
