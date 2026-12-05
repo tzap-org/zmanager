@@ -13,7 +13,10 @@ export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 TARGET="$(rustc -vV | sed -n 's/^host: //p')"
 OPENSSL_DIR="$(python3 "$ROOT/scripts/build-openssl.py" "$TARGET")"
 export OPENSSL_DIR OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
-cargo build --release
+# The macOS GUI calls the hosted TZAP operations exposed by the FFI, so build
+# the same full profile used by the mobile bridge rather than the FFI crate's
+# local-development default feature set.
+cargo build --release --features tzap-online,localsend
 
 echo "Cleaning previous Swift package artifacts..."
 rm -rf "$DIST"

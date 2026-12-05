@@ -32,12 +32,19 @@ namespace zmanager {
     void tzapAuthCallback(TzapAuthCallbackRequest request);
     [Throws=ZmanagerGuiError]
     TzapAuthStatusResult tzapAuthStatus(TzapAuthStatusRequest request);
+    // Preserve the complete service JSON envelope for native shells that
+    // consume optional hosted-service fields beyond the typed mobile DTOs.
+    string tzap_auth_login_json(string request_json);
+    string tzap_auth_callback_json(string request_json);
+    string tzap_auth_status_json(string request_json);
     string tzap_auth_forget_json(string request_json);
     string tzap_auth_account_url_json(string request_json);
     [Throws=ZmanagerGuiError]
     TzapCertificateInventoryResult tzapCertificateInventory(TzapCertificateInventoryRequest request);
     [Throws=ZmanagerGuiError]
     void tzapCertEnroll(TzapCertEnrollRequest request);
+    string tzap_certificate_inventory_json(string request_json);
+    string tzap_cert_enroll_json(string request_json);
     string tzap_cert_renew_json(string request_json);
     string tzap_cert_revoke_json(string request_json);
     string tzap_device_retire_json(string request_json);
@@ -45,6 +52,7 @@ namespace zmanager {
     TzapDocumentSignResult tzapDocumentSign(TzapDocumentSignRequest request);
     [Throws=ZmanagerGuiError]
     TzapDocumentVerifyResult tzapDocumentVerify(TzapDocumentVerifyRequest request);
+    string tzap_document_verify_json(string request_json);
     string tzap_recipient_key_generate_json(string request_json);
     string tzap_recipient_key_remove_json(string request_json);
     string tzap_contact_export_json(string request_json);

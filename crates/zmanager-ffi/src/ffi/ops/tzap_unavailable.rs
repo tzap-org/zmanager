@@ -75,6 +75,9 @@ pub fn tzapAuthStatus(_request: TzapAuthStatusRequest) -> Result<TzapAuthStatusR
 
 unavailable_json_endpoint!(tzap_auth_forget_json, "tzap_auth_forget_json");
 unavailable_json_endpoint!(tzap_auth_account_url_json, "tzap_auth_account_url_json");
+unavailable_json_endpoint!(tzap_auth_login_json, "tzap_auth_login_json");
+unavailable_json_endpoint!(tzap_auth_callback_json, "tzap_auth_callback_json");
+unavailable_json_endpoint!(tzap_auth_status_json, "tzap_auth_status_json");
 
 #[allow(non_snake_case)]
 pub fn tzapCertificateInventory(_request: TzapCertificateInventoryRequest) -> Result<TzapCertificateInventoryResult, ZmanagerGuiError> {
@@ -89,6 +92,12 @@ pub fn tzapCertEnroll(_request: TzapCertEnrollRequest) -> Result<(), ZmanagerGui
 unavailable_json_endpoint!(tzap_cert_renew_json, "tzap_cert_renew_json");
 unavailable_json_endpoint!(tzap_cert_revoke_json, "tzap_cert_revoke_json");
 unavailable_json_endpoint!(tzap_device_retire_json, "tzap_device_retire_json");
+unavailable_json_endpoint!(tzap_certificate_inventory_json, "tzap_certificate_inventory_json");
+unavailable_json_endpoint!(tzap_cert_enroll_json, "tzap_cert_enroll_json");
+
+pub fn tzap_document_verify_json(request_json: String) -> String {
+    super::tzap_offline::tzap_document_verify_json(request_json)
+}
 
 #[allow(non_snake_case)]
 pub fn tzapDocumentSign(_request: TzapDocumentSignRequest) -> Result<TzapDocumentSignResult, ZmanagerGuiError> {

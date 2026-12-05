@@ -3005,7 +3005,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "tzap-core"
-version = "0.3.2-dev"
+version = "0.3.3-dev"
 dependencies = [
  "aes-gcm",
  "aes-gcm-siv",
@@ -3032,7 +3032,7 @@ dependencies = [
 
 [[package]]
 name = "tzap-plugin-keywrap"
-version = "0.3.2-dev"
+version = "0.3.3-dev"
 dependencies = [
  "hpke",
  "openssl",
@@ -3045,7 +3045,7 @@ dependencies = [
 
 [[package]]
 name = "tzap-plugin-signing"
-version = "0.3.2-dev"
+version = "0.3.3-dev"
 dependencies = [
  "ed25519-dalek",
  "openssl",

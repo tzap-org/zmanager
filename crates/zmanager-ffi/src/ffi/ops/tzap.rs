@@ -148,6 +148,18 @@ pub fn tzapAuthStatus(request: TzapAuthStatusRequest) -> Result<TzapAuthStatusRe
     Ok(TzapAuthStatusResult { authenticated: response.get("authenticated").and_then(serde_json::Value::as_bool).unwrap_or(false) })
 }
 
+pub fn tzap_auth_login_json(request_json: String) -> String {
+    zmanager_tzap_hosted::tzap_service::tzap_auth_login_json(&request_json)
+}
+
+pub fn tzap_auth_callback_json(request_json: String) -> String {
+    zmanager_tzap_hosted::tzap_service::tzap_auth_callback_json(&request_json)
+}
+
+pub fn tzap_auth_status_json(request_json: String) -> String {
+    zmanager_tzap_hosted::tzap_service::tzap_auth_status_json(&request_json)
+}
+
 pub fn tzap_auth_forget_json(_request_json: String) -> String {
     zmanager_tzap_hosted::tzap_service::tzap_auth_forget_json(&_request_json)
 }
@@ -188,6 +200,14 @@ pub fn tzapCertEnroll(request: TzapCertEnrollRequest) -> Result<(), ZmanagerGuiE
         |request_json| zmanager_tzap_hosted::tzap_service::tzap_cert_enroll_json(&request_json),
     )?;
     Ok(())
+}
+
+pub fn tzap_certificate_inventory_json(request_json: String) -> String {
+    zmanager_tzap_hosted::tzap_service::tzap_certificate_inventory_json(&request_json)
+}
+
+pub fn tzap_cert_enroll_json(request_json: String) -> String {
+    zmanager_tzap_hosted::tzap_service::tzap_cert_enroll_json(&request_json)
 }
 
 pub fn tzap_cert_renew_json(request_json: String) -> String {
@@ -235,6 +255,10 @@ pub fn tzapDocumentVerify(request: TzapDocumentVerifyRequest) -> Result<TzapDocu
         |request_json| zmanager_tzap_hosted::tzap_service::tzap_document_verify_json(&request_json),
     )?;
     Ok(TzapDocumentVerifyResult { state: tzap_response_string(&response, "state")? })
+}
+
+pub fn tzap_document_verify_json(request_json: String) -> String {
+    zmanager_tzap_hosted::tzap_service::tzap_document_verify_json(&request_json)
 }
 
 pub fn tzap_recipient_key_generate_json(request_json: String) -> String {
@@ -293,7 +317,20 @@ mod tests {
 
     #[test]
     fn test_tzap_ffi_json_endpoints() {
-        let empty_req = "{}".to_string();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "zmanager-ffi-json-endpoints-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).expect("test state directory should be created");
+        let state_dir = temp_dir.to_string_lossy().into_owned();
+        let empty_req = serde_json::json!({ "state_dir": state_dir }).to_string();
+        assert!(!tzap_auth_login_json(empty_req.clone()).is_empty());
+        assert!(!tzap_auth_callback_json(empty_req.clone()).is_empty());
+        assert!(!tzap_auth_status_json(empty_req.clone()).is_empty());
+        assert!(!tzap_certificate_inventory_json(empty_req.clone()).is_empty());
+        assert!(!tzap_cert_enroll_json(empty_req.clone()).is_empty());
+        assert!(!tzap_document_verify_json(empty_req.clone()).is_empty());
         assert!(!tzap_auth_forget_json(empty_req.clone()).is_empty());
         assert!(!tzap_auth_account_url_json(empty_req.clone()).is_empty());
         assert!(!tzap_cert_renew_json(empty_req.clone()).is_empty());
@@ -306,6 +343,7 @@ mod tests {
         assert!(!tzap_contact_list_json(empty_req.clone()).is_empty());
         assert!(!tzap_contact_remove_json(empty_req.clone()).is_empty());
         assert!(!tzap_share_create_json(empty_req).is_empty());
+        std::fs::remove_dir_all(&temp_dir).expect("test state directory should be removable");
     }
 
     #[test]
