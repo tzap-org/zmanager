@@ -4930,9 +4930,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "tzap-core"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef7d68e5b5e42da53f65a2c18af0c0c8c6b3cecd3ad2c2dcf6bfcc51ace18497"
+version = "0.3.3-dev"
 dependencies = [
  "aes-gcm",
  "aes-gcm-siv",
@@ -4959,9 +4957,7 @@ dependencies = [
 
 [[package]]
 name = "tzap-plugin-keywrap"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba8f2edd6ac313eeffe8d5d712224c27af1226507617192bf382e8680acca085"
+version = "0.3.3-dev"
 dependencies = [
  "hpke",
  "openssl",
@@ -4974,9 +4970,7 @@ dependencies = [
 
 [[package]]
 name = "tzap-plugin-signing"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39875ad554cb8533486b7e3f168f06b2bbde94ae854248271d5dcc8f77ae1afb"
+version = "0.3.3-dev"
 dependencies = [
  "ed25519-dalek",
  "openssl",
@@ -6164,14 +6158,14 @@ checksum = "34b31d188d9d685a4f9c7b46d6e36631b07058d2cfe190267adce54dc230bf12"
 
 [[package]]
 name = "zmanager-apple-archive"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "zmanager-cli"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "ad1-core",
  "aff4",
@@ -6197,7 +6191,7 @@ dependencies = [
 
 [[package]]
 name = "zmanager-core"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "ad1-core",
  "adler2",
@@ -6253,7 +6247,7 @@ dependencies = [
 
 [[package]]
 name = "zmanager-ffi"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "serde",
  "serde_json",
@@ -6269,7 +6263,7 @@ dependencies = [
 
 [[package]]
 name = "zmanager-localsend"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "localsend-rs",
  "serde",
@@ -6280,7 +6274,7 @@ dependencies = [
 
 [[package]]
 name = "zmanager-tzap-hosted"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "apple-native-keyring-store",
  "base64 0.22.1",
@@ -6301,7 +6295,7 @@ dependencies = [
 
 [[package]]
 name = "zmanager-unrar"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "cc",
  "tempfile",
@@ -6310,7 +6304,7 @@ dependencies = [
 
 [[package]]
 name = "zmanager-wim"
-version = "2.4.0"
+version = "2.4.1-dev"
 dependencies = [
  "hex",
  "sha1 0.10.7",
@@ -6403,15 +6397,3 @@ dependencies = [
  "syn 3.0.4",
  "winnow 1.0.4",
 ]
-
-[[patch.unused]]
-name = "tzap-core"
-version = "0.3.3-dev"
-
-[[patch.unused]]
-name = "tzap-plugin-keywrap"
-version = "0.3.3-dev"
-
-[[patch.unused]]
-name = "tzap-plugin-signing"
-version = "0.3.3-dev"
