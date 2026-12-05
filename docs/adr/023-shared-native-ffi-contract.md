@@ -1,6 +1,6 @@
 # ADR 023: Shared native FFI contract
 
-**Status:** Accepted; implementation in progress  
+**Status:** Accepted; implementation verified
 **Date:** 2026-12-05
 
 ## Context
