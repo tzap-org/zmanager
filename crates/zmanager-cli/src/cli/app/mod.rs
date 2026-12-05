@@ -169,6 +169,16 @@ impl ProgressReporter {
                 self.emit_line(format_args!("cancelled: {message}"));
             }
             JobEvent::EntryStarted { .. }
+            | JobEvent::SourcePreparationStarted { .. }
+            | JobEvent::SourceEntryPrepared { .. }
+            | JobEvent::EntryMetadataCaptureStarted { .. }
+            | JobEvent::EntryMetadataCaptureFinished { .. }
+            | JobEvent::CreateStage { .. }
+            | JobEvent::EntryMetadataCloneStarted { .. }
+            | JobEvent::EntryMetadataCloneFinished { .. }
+            | JobEvent::ProgressSourcesStarted { .. }
+            | JobEvent::ProgressSourcesPrepared { .. }
+            | JobEvent::WriterSetupStage { .. }
             | JobEvent::EntryFinished { .. }
             | JobEvent::PhaseStarted { .. }
             | JobEvent::PhaseBytesProcessed { .. }

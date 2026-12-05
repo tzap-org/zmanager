@@ -89,6 +89,72 @@ pub enum JobEvent {
         /// Entry bytes when known.
         bytes: Option<u64>,
     },
+    /// TZAP started collecting source rows for its writer.
+    SourcePreparationStarted {
+        /// Number of manifest entries to collect.
+        source_count: usize,
+        /// Logical file bytes in the manifest.
+        source_bytes: u64,
+    },
+    /// One TZAP source row and its metadata are ready for the writer.
+    SourceEntryPrepared {
+        /// Archive path.
+        path: String,
+        /// Logical file bytes represented by this source row.
+        source_bytes: u64,
+    },
+    /// Portable source metadata capture began for one archive entry.
+    EntryMetadataCaptureStarted {
+        /// Archive path.
+        path: String,
+    },
+    /// Portable source metadata capture finished for one archive entry.
+    EntryMetadataCaptureFinished {
+        /// Archive path.
+        path: String,
+        /// Time spent in the capture call.
+        elapsed_millis: u64,
+    },
+    /// A diagnostic-only TZAP creation stage boundary.
+    CreateStage {
+        /// Stable stage name for local diagnostics.
+        stage: &'static str,
+        /// Whether this is the stage's start marker.
+        started: bool,
+        /// Elapsed stage time on the finish marker.
+        elapsed_millis: Option<u64>,
+    },
+    /// Progress-tracking metadata clone began for one archive entry.
+    EntryMetadataCloneStarted {
+        /// Archive path.
+        path: String,
+    },
+    /// Progress-tracking metadata clone finished for one archive entry.
+    EntryMetadataCloneFinished {
+        /// Archive path.
+        path: String,
+        /// Logical source bytes represented by this prepared entry.
+        source_bytes: u64,
+        /// Time spent cloning the metadata.
+        elapsed_millis: u64,
+    },
+    /// The writer began preparing per-entry progress sources.
+    ProgressSourcesStarted {
+        /// Number of source entries to prepare.
+        source_count: usize,
+        /// Total logical bytes represented by those entries.
+        source_bytes: u64,
+    },
+    /// All progress-tracking source wrappers have been built.
+    ProgressSourcesPrepared {
+        /// Number of wrapped source entries.
+        source_count: usize,
+    },
+    /// A TZAP writer setup boundary before its first progress phase.
+    WriterSetupStage {
+        /// Stable setup-stage name.
+        stage: &'static str,
+    },
     /// Bytes were processed for an entry.
     BytesProcessed {
         /// Archive path when associated with a specific entry.

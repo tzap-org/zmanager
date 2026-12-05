@@ -17,6 +17,7 @@ from urllib.request import urlopen
 
 
 VERSION = "3.5.9"
+MACOS_DEPLOYMENT_TARGET = "14.0"
 RELEASE_SHA256 = "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a"
 RELEASE = f"https://github.com/openssl/openssl/releases/download/openssl-{VERSION}/openssl-{VERSION}.tar.gz"
 RSA_PSS_ALIAS_PATCH_SOURCE = "https://github.com/openssl/openssl/commit/af2aaf3271c0b0a193f33d5c0be07754b846759e.patch"
@@ -90,6 +91,8 @@ def native_build(target: str, install: Path, work: Path) -> None:
     patch.write_bytes(RSA_PSS_ALIAS_PATCH)
 
     env = os.environ.copy()
+    if target.endswith("-apple-darwin"):
+        env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_DEPLOYMENT_TARGET
     target_env = target.replace("-", "_")
     for name in ("CC", "AR", "RANLIB"):
         if compiler := env.get(f"{name}_{target_env}"):
@@ -142,7 +145,8 @@ def native_build(target: str, install: Path, work: Path) -> None:
 
 
 def provision(target: str) -> Path:
-    root = Path(__file__).resolve().parents[1] / "target" / "zmanager-openssl" / f"{VERSION}-rsa-pss-r1"
+    cache_revision = "rsa-pss-r2-macos14" if target.endswith("-apple-darwin") else "rsa-pss-r1"
+    root = Path(__file__).resolve().parents[1] / "target" / "zmanager-openssl" / f"{VERSION}-{cache_revision}"
     root.mkdir(parents=True, exist_ok=True)
     prefix = root / target
     windows = target.endswith("-msvc")

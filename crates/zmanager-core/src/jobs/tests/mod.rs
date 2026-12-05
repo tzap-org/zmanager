@@ -60,6 +60,29 @@ fn progress_projection_resets_only_phase_local_facts() {
 }
 
 #[test]
+fn progress_projection_tracks_tzap_source_preparation_separately() {
+    let mut state = JobProgressState::default();
+    state.apply(&JobEvent::Started { kind: JobKind::TzapCreate, total_bytes: Some(900) });
+    state.apply(&JobEvent::SourcePreparationStarted { source_count: 3, source_bytes: 900 });
+    state.apply(&JobEvent::EntryMetadataCloneStarted { path: "one.txt".into() });
+    state.apply(&JobEvent::EntryMetadataCloneFinished { path: "one.txt".into(), source_bytes: 300, elapsed_millis: 2 });
+    state.apply(&JobEvent::EntryMetadataCloneStarted { path: "two.txt".into() });
+    state.apply(&JobEvent::EntryMetadataCloneFinished { path: "two.txt".into(), source_bytes: 300, elapsed_millis: 2 });
+    state.apply(&JobEvent::SourceEntryPrepared { path: "one.txt".into(), source_bytes: 300 });
+    state.apply(&JobEvent::SourceEntryPrepared { path: "two.txt".into(), source_bytes: 300 });
+    // The later wrapper-clone pass is internal writer preparation and must
+    // not count the same manifest entries or bytes a second time.
+    state.apply(&JobEvent::ProgressSourcesStarted { source_count: 3, source_bytes: 900 });
+
+    assert_eq!(state.preparation_entries_processed, 2);
+    assert_eq!(state.preparation_entries_total, Some(3));
+    assert_eq!(state.preparation_bytes_catalogued, 600);
+    assert_eq!(state.preparation_bytes_total, Some(900));
+    assert_eq!(state.processed_entries, 0);
+    assert_eq!(state.processed_bytes, 0);
+}
+
+#[test]
 fn engine_create_job_emits_lifecycle_events() {
     let temp = TestDir::new("engine_create_job_emits_lifecycle_events");
     temp.write_file("project/file.txt", b"hello");
@@ -109,6 +132,8 @@ fn engine_tzap_create_accepts_unicode_entry_names() {
 
     assert_eq!(report.written_entries, 1);
     assert!(events.iter().any(|event| matches!(event, JobEvent::Completed { .. })));
+    assert!(events.iter().any(|event| matches!(event, JobEvent::SourcePreparationStarted { source_count: 1, source_bytes: 16 })));
+    assert!(events.iter().any(|event| matches!(event, JobEvent::SourceEntryPrepared { source_bytes: 16, .. })));
 }
 
 #[cfg(unix)]
@@ -116,7 +141,9 @@ fn engine_tzap_create_accepts_unicode_entry_names() {
 fn engine_tzap_create_counts_each_skipped_special_file_warning_once() {
     use std::os::unix::net::UnixListener;
 
-    let temp = TestDir::new("engine_tzap_create_counts_skipped_special_file_warning_once");
+    // macOS places `temp_dir()` under a long per-user path; Unix socket paths
+    // are capped at SUN_LEN, so keep this fixture under the short `/tmp` alias.
+    let temp = TestDir::new_under("/tmp", "socket");
     temp.create_dir("project");
     temp.write_file("project/file.txt", b"hello");
     let socket_paths = [temp.path("socket-a.ipc"), temp.path("socket-b.ipc")];

@@ -26,7 +26,8 @@ use tzap_core::{
     ArchiveTimestamp, ArchiveWritePhase, ArchiveWriteProgressSink, ArchiveWriteSink, KdfParams, MasterKey, PortableFileMetadata, RegularFileSource,
     RootAuthSigningRequest, SourceEntryKind, WriterOptions,
     volume_file::{discover_sibling_volume_paths, multi_volume_base_name, volume_output_path},
-    write_archive_sources_to_sink_ordered_parallel_with_recipient_wrap_records_and_progress, write_archive_sources_to_sink_with_progress,
+    write_archive_sources_to_sink_ordered_parallel_with_progress, write_archive_sources_to_sink_ordered_parallel_with_recipient_wrap_records_and_progress,
+    write_archive_sources_to_sink_with_progress,
 };
 use tzap_plugin_signing::x509_chain::X509RootAuthSigner;
 
@@ -115,7 +116,14 @@ pub fn create_tzap_from_manifest_with_context(
     if options.volume_size.is_some() && options.volume_count.is_some_and(|count| count > 1) {
         return Err(FormatError::WriterUnsupported("volume_size and volume_count are mutually exclusive").into());
     }
+    let source_collection_started = std::time::Instant::now();
+    context.emit(crate::jobs::JobEvent::CreateStage { stage: "sourceCollection", started: true, elapsed_millis: None });
     let (file_sources, mut warnings) = collect_archive_sources(manifest, options, context)?;
+    context.emit(crate::jobs::JobEvent::CreateStage {
+        stage: "sourceCollection",
+        started: false,
+        elapsed_millis: Some(u64::try_from(source_collection_started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    });
     context.check_cancelled()?;
 
     let mut writer_options = WriterOptions {
@@ -133,10 +141,31 @@ pub fn create_tzap_from_manifest_with_context(
         writer_options.aead_algo = AeadAlgo::None;
     }
 
+    let stage_started = std::time::Instant::now();
+    context.emit(crate::jobs::JobEvent::CreateStage { stage: "keyMaterial", started: true, elapsed_millis: None });
     let (master_key, kdf_params) = create_key_material(&options.key_source)?;
+    context.emit(crate::jobs::JobEvent::CreateStage {
+        stage: "keyMaterial",
+        started: false,
+        elapsed_millis: Some(u64::try_from(stage_started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    });
+    let stage_started = std::time::Instant::now();
+    context.emit(crate::jobs::JobEvent::CreateStage { stage: "recipientRecords", started: true, elapsed_millis: None });
     let recipient_records = build_recipient_records(options, &master_key, &mut writer_options)?;
+    context.emit(crate::jobs::JobEvent::CreateStage {
+        stage: "recipientRecords",
+        started: false,
+        elapsed_millis: Some(u64::try_from(stage_started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    });
     let destination = destination.as_ref();
+    let stage_started = std::time::Instant::now();
+    context.emit(crate::jobs::JobEvent::CreateStage { stage: "archiveSinkInitialization", started: true, elapsed_millis: None });
     let mut sink = TzapArchiveFileSink::new(destination, options.replace_existing, options.emit_bootstrap_sidecar, context.cancellation_token())?;
+    context.emit(crate::jobs::JobEvent::CreateStage {
+        stage: "archiveSinkInitialization",
+        started: false,
+        elapsed_millis: Some(u64::try_from(stage_started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    });
     let x509_signer = options.x509_signing.as_ref().map(load_x509_signer).transpose()?;
     let root_auth =
         x509_signer.as_ref().map(X509RootAuthSigner::root_auth_writer_config).transpose().map_err(|source| TzapError::X509RootAuth(source.to_string()))?;
@@ -147,8 +176,17 @@ pub fn create_tzap_from_manifest_with_context(
             .and_then(|signer| signer.authenticator_value_for_request(request).map_err(|_| FormatError::WriterUnsupported("X.509 RootAuth signing failed")))
     };
     let authenticator = root_auth.as_ref().map(|_| &mut authenticator as &mut dyn FnMut(&RootAuthSigningRequest) -> Result<Vec<u8>, FormatError>);
+    let stage_started = std::time::Instant::now();
+    context.emit(crate::jobs::JobEvent::CreateStage { stage: "entryProgressInitialization", started: true, elapsed_millis: None });
     let mut entry_progress = TzapEntryProgress::new(&file_sources);
+    context.emit(crate::jobs::JobEvent::CreateStage {
+        stage: "entryProgressInitialization",
+        started: false,
+        elapsed_millis: Some(u64::try_from(stage_started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    });
 
+    let writer_started = std::time::Instant::now();
+    context.emit(crate::jobs::JobEvent::CreateStage { stage: "tzapWriter", started: true, elapsed_millis: None });
     let summary = {
         let mut progress = TzapWriteJobProgress {
             context,
@@ -163,6 +201,17 @@ pub fn create_tzap_from_manifest_with_context(
                 &master_key,
                 writer_options,
                 recipient_records,
+                root_auth,
+                authenticator,
+                &mut sink,
+                &mut progress,
+            )
+        } else if writer_options.target_volume_size.is_none() && writer_options.volume_loss_tolerance == 0 {
+            write_archive_sources_to_sink_ordered_parallel_with_progress(
+                &file_sources,
+                &master_key,
+                writer_options,
+                &kdf_params,
                 root_auth,
                 authenticator,
                 &mut sink,
@@ -185,6 +234,11 @@ pub fn create_tzap_from_manifest_with_context(
         result
     }
     .map_err(|source| tzap_write_error(destination, source))?;
+    context.emit(crate::jobs::JobEvent::CreateStage {
+        stage: "tzapWriter",
+        started: false,
+        elapsed_millis: Some(u64::try_from(writer_started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    });
 
     context.check_cancelled()?;
     context.phase_started(JobPhase::CommittingOutput, None);
@@ -345,6 +399,7 @@ fn collect_archive_sources(
 ) -> Result<(Vec<TzapRegularFileSource>, Vec<String>), TzapError> {
     let mut files = Vec::new();
     let mut warnings = Vec::new();
+    context.emit(crate::jobs::JobEvent::SourcePreparationStarted { source_count: manifest.entries.len(), source_bytes: manifest.total_bytes });
 
     for entry in &manifest.entries {
         context.check_cancelled()?;
@@ -353,9 +408,21 @@ fn collect_archive_sources(
         match entry.file_type {
             ManifestFileType::File | ManifestFileType::Directory | ManifestFileType::Symlink => {
                 let captured_metadata = if options.preserve_metadata {
+                    context.emit(crate::jobs::JobEvent::EntryMetadataCaptureStarted { path: entry.archive_path.clone() });
+                    let metadata_capture_started = std::time::Instant::now();
                     match portable_file_metadata(&entry.source_path) {
-                        Ok(metadata) => metadata,
+                        Ok(metadata) => {
+                            context.emit(crate::jobs::JobEvent::EntryMetadataCaptureFinished {
+                                path: entry.archive_path.clone(),
+                                elapsed_millis: u64::try_from(metadata_capture_started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                            });
+                            metadata
+                        }
                         Err(error) => {
+                            context.emit(crate::jobs::JobEvent::EntryMetadataCaptureFinished {
+                                path: entry.archive_path.clone(),
+                                elapsed_millis: u64::try_from(metadata_capture_started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                            });
                             let warning =
                                 format!("could not capture optional metadata for {}; archived its content with default metadata: {error}", entry.archive_path);
                             warnings.push(warning.clone());
@@ -408,6 +475,10 @@ fn collect_archive_sources(
                 context.entry_finished(&entry.archive_path, 0);
             }
         }
+        context.emit(crate::jobs::JobEvent::SourceEntryPrepared {
+            path: entry.archive_path.clone(),
+            source_bytes: if entry.file_type == ManifestFileType::File { entry.size } else { 0 },
+        });
     }
 
     Ok((files, warnings))
@@ -505,7 +576,7 @@ impl RegularFileSource for TzapRegularFileSource {
     fn open_auxiliary(&self, ordinal: usize) -> Result<Box<dyn io::Read + '_>, ArchiveWriteError> {
         let record = self.portable_metadata.native.auxiliary_records.get(ordinal).ok_or(FormatError::WriterInvariant("auxiliary source ordinal is missing"))?;
         if !record.is_streamed() {
-            return Ok(Box::new(io::Cursor::new(record.payload.clone())));
+            return Ok(self.cancellation_aware_reader(Box::new(io::Cursor::new(record.payload.clone()))));
         }
         #[cfg(target_os = "macos")]
         {
@@ -513,8 +584,10 @@ impl RegularFileSource for TzapRegularFileSource {
                 return Err(FormatError::WriterUnsupported("unsupported streamed macOS auxiliary source").into());
             }
             let identity = self.macos_metadata_identity.ok_or(FormatError::WriterInvariant("macOS metadata identity is missing"))?;
-            tzap_core::macos_metadata::open_macos_resource_fork(&self.source_path, self.kind == SourceEntryKind::Symlink, identity, record.logical_size)
-                .map_err(ArchiveWriteError::Io)
+            let reader =
+                tzap_core::macos_metadata::open_macos_resource_fork(&self.source_path, self.kind == SourceEntryKind::Symlink, identity, record.logical_size)
+                    .map_err(ArchiveWriteError::Io)?;
+            Ok(self.cancellation_aware_reader(reader))
         }
         #[cfg(windows)]
         {
@@ -523,7 +596,7 @@ impl RegularFileSource for TzapRegularFileSource {
             // core emits those records as streamed, and this host had no way to
             // serve them. The path identity check is this host's own.
             let expected_len = self.size;
-            tzap_core::windows_metadata::open_windows_streamed_auxiliary(
+            let reader = tzap_core::windows_metadata::open_windows_streamed_auxiliary(
                 &self.source_path,
                 record,
                 Box::new(move |path: &Path| {
@@ -534,11 +607,17 @@ impl RegularFileSource for TzapRegularFileSource {
                     Ok(())
                 }),
             )
-            .map(|reader| reader as Box<dyn io::Read + '_>)
-            .map_err(ArchiveWriteError::Io)
+            .map_err(ArchiveWriteError::Io)?;
+            Ok(self.cancellation_aware_reader(reader as Box<dyn io::Read + '_>))
         }
         #[cfg(not(any(target_os = "macos", windows)))]
         Err(FormatError::WriterUnsupported("streamed auxiliary source is unsupported on this platform").into())
+    }
+}
+
+impl TzapRegularFileSource {
+    fn cancellation_aware_reader<'a>(&'a self, reader: Box<dyn io::Read + 'a>) -> Box<dyn io::Read + 'a> {
+        Box::new(CancellationAwareReader { inner: reader, token: self.cancellation_token.clone() })
     }
 }
 
@@ -567,7 +646,7 @@ struct CancellationAwareReader<R> {
 impl<R: io::Read> io::Read for CancellationAwareReader<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         if self.token.is_cancelled() {
-            return Err(io::Error::other(JobCancelled));
+            return Err(ArchiveWriteError::cancelled_source_read());
         }
         self.inner.read(buffer)
     }
@@ -582,6 +661,7 @@ struct TzapEntryProgress {
     /// Archive path to its slot. Duplicate paths collapse onto one slot, which
     /// is how the previous set-of-paths bookkeeping behaved.
     slots: HashMap<String, usize>,
+    paths: Vec<String>,
     sizes: Vec<u64>,
     started: Vec<bool>,
     finished: Vec<bool>,
@@ -591,6 +671,7 @@ struct TzapEntryProgress {
 impl TzapEntryProgress {
     fn new(sources: &[TzapRegularFileSource]) -> Self {
         let mut slots = HashMap::with_capacity(sources.len());
+        let mut paths = Vec::with_capacity(sources.len());
         let mut sizes = Vec::with_capacity(sources.len());
         for file in sources {
             if let Some(&slot) = slots.get(file.archive_path.as_str()) {
@@ -599,11 +680,12 @@ impl TzapEntryProgress {
                 sizes[slot] = file.size;
             } else {
                 slots.insert(file.archive_path.clone(), sizes.len());
+                paths.push(file.archive_path.clone());
                 sizes.push(file.size);
             }
         }
         let count = sizes.len();
-        Self { slots, sizes, started: vec![false; count], finished: vec![false; count], processed: vec![0; count] }
+        Self { slots, paths, sizes, started: vec![false; count], finished: vec![false; count], processed: vec![0; count] }
     }
 
     fn slot(&self, archive_path: &str) -> Option<usize> {
@@ -624,13 +706,14 @@ impl TzapEntryProgress {
         !std::mem::replace(&mut self.finished[slot], true)
     }
 
-    /// Adds `bytes` to `slot` and returns its size the one time that completes
-    /// the entry.
-    fn record_processed(&mut self, slot: usize, bytes: u64) -> Option<u64> {
+    fn record_attempt_bytes(&mut self, slot: usize, bytes: u64) {
         let processed = &mut self.processed[slot];
         *processed = processed.saturating_add(bytes);
-        let size = self.sizes[slot];
-        (*processed >= size && self.mark_finished(slot)).then_some(size)
+    }
+
+    fn reset_attempt(&mut self) {
+        self.processed.fill(0);
+        self.finished.fill(false);
     }
 }
 
@@ -660,12 +743,58 @@ impl TzapWriteJobProgress<'_, '_, '_> {
             batch.recent_paths_truncated,
         );
     }
+
+    fn commit_payload_attempt(&mut self) {
+        for slot in 0..self.entries.paths.len() {
+            let bytes = self.entries.processed[slot];
+            if bytes == 0 {
+                continue;
+            }
+            let path = self.entries.paths[slot].clone();
+            let size = self.entries.sizes[slot];
+            let completed_entry = (bytes >= size && self.entries.mark_finished(slot)).then_some(size);
+            self.context.bytes_processed(Some(&path), bytes);
+            if let Some(size) = completed_entry {
+                self.context.entry_finished(path, size);
+            }
+        }
+    }
 }
 
 impl ArchiveWriteProgressSink for TzapWriteJobProgress<'_, '_, '_> {
+    fn source_metadata_clone_started(&mut self, archive_path: &str) {
+        self.context.emit(crate::jobs::JobEvent::EntryMetadataCloneStarted { path: archive_path.to_owned() });
+    }
+
+    fn source_metadata_clone_finished_with_bytes(&mut self, archive_path: &str, source_bytes: u64, elapsed_millis: u64) {
+        self.context.emit(crate::jobs::JobEvent::EntryMetadataCloneFinished { path: archive_path.to_owned(), source_bytes, elapsed_millis });
+    }
+
+    fn source_progress_sources_started(&mut self, source_count: usize, source_bytes: u64) {
+        self.context.emit(crate::jobs::JobEvent::ProgressSourcesStarted { source_count, source_bytes });
+    }
+
+    fn source_progress_sources_prepared(&mut self, source_count: usize) {
+        self.context.emit(crate::jobs::JobEvent::ProgressSourcesPrepared { source_count });
+    }
+
+    fn writer_setup_stage(&mut self, stage: &'static str) {
+        self.context.emit(crate::jobs::JobEvent::WriterSetupStage { stage });
+    }
+
     fn phase_started(&mut self, phase: ArchiveWritePhase) {
         self.flush_pending();
         let phase = job_phase_from_tzap(phase);
+        if self.active_phase == Some(JobPhase::EmittingPayload) {
+            if phase == JobPhase::EmittingMetadata {
+                self.commit_payload_attempt();
+            } else {
+                // Source recovery restarts the whole archive after dropping a
+                // failed member. Keep live phase progress, but only commit the
+                // final payload attempt to whole-job byte and entry totals.
+                self.entries.reset_attempt();
+            }
+        }
         let total_bytes = phase_total_bytes(phase, self.total_source_bytes);
         self.active_phase = Some(phase);
         self.phase_progress.reset(total_bytes);
@@ -693,13 +822,10 @@ impl ArchiveWriteProgressSink for TzapWriteJobProgress<'_, '_, '_> {
             self.emit_phase_batch(phase, batch);
         }
 
-        if phase == JobPhase::EmittingPayload {
-            self.context.bytes_processed(Some(archive_path), bytes);
-            if let Some(slot) = slot
-                && let Some(size) = self.entries.record_processed(slot, bytes)
-            {
-                self.context.entry_finished(archive_path, size);
-            }
+        if phase == JobPhase::EmittingPayload
+            && let Some(slot) = slot
+        {
+            self.entries.record_attempt_bytes(slot, bytes);
         }
     }
 }
@@ -892,5 +1018,112 @@ fn tzap_write_error(path: &Path, error: ArchiveWriteError) -> TzapError {
                 TzapError::Io { path: path.to_path_buf(), source }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod progress_retry_tests {
+    use super::*;
+    use crate::jobs::{JobEvent, JobEventSink};
+    use std::{cell::RefCell, rc::Rc};
+    use tzap_core::{
+        entry_metadata::RestoreClass,
+        writer::{NativeAuxiliaryMetadata, NativeFileMetadata, PortableModeOrigin},
+    };
+
+    #[derive(Clone, Default)]
+    struct RecordingEvents(Rc<RefCell<Vec<JobEvent>>>);
+
+    impl JobEventSink for RecordingEvents {
+        fn emit(&mut self, event: JobEvent) {
+            self.0.borrow_mut().push(event);
+        }
+    }
+
+    #[test]
+    fn cancelled_auxiliary_source_stops_at_the_next_read() {
+        let token = CancellationToken::new();
+        let metadata = PortableFileMetadata {
+            source_os: String::new(),
+            source_filesystem: String::new(),
+            mode_origin: PortableModeOrigin::default(),
+            posix_owner: None,
+            attributes: None,
+            created: None,
+            accessed: None,
+            native: NativeFileMetadata {
+                auxiliary_records: vec![NativeAuxiliaryMetadata::new("test", "test-v1", RestoreClass::Portable, vec![1])],
+                ..NativeFileMetadata::default()
+            },
+        };
+        let source = TzapRegularFileSource {
+            archive_path: "file.bin".to_owned(),
+            source_path: PathBuf::new(),
+            kind: SourceEntryKind::Regular,
+            link_target: None,
+            size: 0,
+            mode: 0,
+            mtime: ArchiveTimestamp::UNIX_EPOCH,
+            portable_metadata: metadata,
+            #[cfg(target_os = "macos")]
+            macos_metadata_identity: None,
+            cancellation_token: token.clone(),
+        };
+
+        let mut reader = source.open_auxiliary(0).unwrap();
+        token.cancel();
+        let error = reader.read(&mut [0]).unwrap_err();
+
+        assert_eq!(error.to_string(), "archive source read was cancelled");
+    }
+
+    #[test]
+    fn discarded_payload_attempt_does_not_count_toward_job_bytes() {
+        let token = CancellationToken::new();
+        let mut events = RecordingEvents::default();
+        let recorded_events = Rc::clone(&events.0);
+        let mut context = JobContext::new_with_progress_total(&token, &mut events, Some(100));
+        let mut entries = TzapEntryProgress {
+            slots: HashMap::from([("file.bin".to_owned(), 0)]),
+            paths: vec!["file.bin".to_owned()],
+            sizes: vec![100],
+            started: vec![false],
+            finished: vec![false],
+            processed: vec![0],
+        };
+        let mut progress = TzapWriteJobProgress {
+            context: &mut context,
+            total_source_bytes: 100,
+            entries: &mut entries,
+            active_phase: None,
+            phase_progress: ProgressCoalescer::new(Some(100)),
+        };
+
+        progress.phase_started(ArchiveWritePhase::EmittingPayload);
+        progress.source_bytes_read(ArchiveWritePhase::EmittingPayload, "file.bin", 40);
+        assert!(!recorded_events.borrow().iter().any(|event| matches!(event, JobEvent::BytesProcessed { .. })));
+
+        // A second payload phase occurrence represents the archive writer's retry
+        // after a source failure discarded the first attempt.
+        progress.phase_started(ArchiveWritePhase::EmittingPayload);
+        progress.source_bytes_read(ArchiveWritePhase::EmittingPayload, "file.bin", 100);
+        assert!(!recorded_events.borrow().iter().any(|event| matches!(event, JobEvent::BytesProcessed { .. })));
+
+        progress.phase_started(ArchiveWritePhase::EmittingMetadata);
+        progress.flush_pending();
+        drop(progress);
+        context.flush_progress();
+        drop(context);
+
+        let events = recorded_events.borrow();
+        let processed_bytes = events
+            .iter()
+            .filter_map(|event| match event {
+                JobEvent::BytesProcessed { bytes, .. } => Some(*bytes),
+                _ => None,
+            })
+            .sum::<u64>();
+        assert_eq!(processed_bytes, 100);
+        assert_eq!(events.iter().filter(|event| matches!(event, JobEvent::EntryFinished { .. })).count(), 1);
     }
 }

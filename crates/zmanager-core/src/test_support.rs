@@ -21,11 +21,21 @@ pub struct TestDir {
 impl TestDir {
     /// Creates a fresh, uniquely named directory under the system temp dir.
     pub fn new(label: &str) -> Self {
+        Self::create_under(std::env::temp_dir(), label)
+    }
+
+    /// Creates a fresh, uniquely named directory under a caller-selected root.
+    #[cfg(unix)]
+    pub fn new_under(root: impl AsRef<Path>, label: &str) -> Self {
+        Self::create_under(root, label)
+    }
+
+    fn create_under(root: impl AsRef<Path>, label: &str) -> Self {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let id = NEXT_TEST_DIR_ID.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("zmanager-{label}-{}-{now}-{id}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        Self { root }
+        let directory = root.as_ref().join(format!("zmanager-{label}-{}-{now}-{id}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        Self { root: directory }
     }
 
     /// Returns the test directory root itself.

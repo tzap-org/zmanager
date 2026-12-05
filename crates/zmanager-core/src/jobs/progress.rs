@@ -20,8 +20,13 @@ pub struct JobProgressState {
     pub current_path: Option<String>,
     pub recent_paths: Vec<String>,
     pub active_phase: Option<JobPhase>,
+    pub activity_stage: Option<String>,
     pub phase_processed_bytes: u64,
     pub phase_total_bytes: Option<u64>,
+    pub preparation_entries_processed: u64,
+    pub preparation_entries_total: Option<u64>,
+    pub preparation_bytes_catalogued: u64,
+    pub preparation_bytes_total: Option<u64>,
     pub warning_count: u64,
     pub outcome: Option<JobOutcome>,
     recent_path_identities: Vec<ProgressPathIdentity>,
@@ -35,7 +40,48 @@ impl JobProgressState {
         }
         match event {
             JobEvent::Started { total_bytes, .. } => self.total_bytes = *total_bytes,
-            JobEvent::EntryStarted { path, .. } => self.record_path(path),
+            JobEvent::EntryStarted { path, .. } | JobEvent::EntryMetadataCloneStarted { path } | JobEvent::EntryMetadataCloneFinished { path, .. } => {
+                self.record_path(path);
+            }
+            JobEvent::SourcePreparationStarted { source_count, source_bytes } => {
+                self.preparation_entries_processed = 0;
+                self.preparation_entries_total = Some(u64::try_from(*source_count).unwrap_or(u64::MAX));
+                self.preparation_bytes_catalogued = 0;
+                self.preparation_bytes_total = Some(*source_bytes);
+            }
+            JobEvent::SourceEntryPrepared { path, source_bytes } => {
+                self.preparation_entries_processed = self.preparation_entries_processed.saturating_add(1);
+                self.preparation_bytes_catalogued = self.preparation_bytes_catalogued.saturating_add(*source_bytes);
+                self.record_path(path);
+            }
+            JobEvent::EntryMetadataCaptureStarted { .. } | JobEvent::EntryMetadataCaptureFinished { .. } => {}
+            JobEvent::CreateStage { stage, started, .. } => {
+                if *started {
+                    self.activity_stage = Some((*stage).to_owned());
+                    self.current_path = None;
+                    self.recent_paths.clear();
+                    self.recent_path_identities.clear();
+                } else if self.activity_stage.as_deref() == Some(*stage) {
+                    self.activity_stage = None;
+                }
+            }
+            JobEvent::ProgressSourcesStarted { source_count, source_bytes } => {
+                if self.preparation_entries_total.is_none() {
+                    self.preparation_entries_total = Some(u64::try_from(*source_count).unwrap_or(u64::MAX));
+                }
+                if self.preparation_bytes_total.is_none() {
+                    self.preparation_bytes_total = Some(*source_bytes);
+                }
+            }
+            JobEvent::ProgressSourcesPrepared { source_count } => {
+                self.preparation_entries_processed = self.preparation_entries_processed.max(u64::try_from(*source_count).unwrap_or(u64::MAX));
+            }
+            JobEvent::WriterSetupStage { stage } => {
+                self.activity_stage = Some((*stage).to_owned());
+                self.current_path = None;
+                self.recent_paths.clear();
+                self.recent_path_identities.clear();
+            }
             JobEvent::BytesProcessed { path, recent_paths, recent_path_identities, total_bytes_processed, total_entries_processed, .. } => {
                 self.processed_bytes = self.processed_bytes.max(*total_bytes_processed);
                 self.processed_entries = self.processed_entries.max(*total_entries_processed);
@@ -43,6 +89,7 @@ impl JobProgressState {
             }
             JobEvent::PhaseStarted { phase, total_bytes } => {
                 self.active_phase = Some(*phase);
+                self.activity_stage = None;
                 self.phase_processed_bytes = 0;
                 self.phase_total_bytes = *total_bytes;
             }
