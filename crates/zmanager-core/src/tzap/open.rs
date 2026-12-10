@@ -13,7 +13,9 @@ use crate::tzap::x509::{
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tzap_core::format::{AeadAlgo, CRYPTO_HEADER_FIXED_LEN, CompressionAlgo, FecAlgo, FormatError, KdfAlgo, VOLUME_HEADER_LEN};
+use tzap_core::reader::{SeekableArchiveKey, SeekableVolumeInputs};
 use tzap_core::volume_file::{
     TZAP_EXTENSION, TZAP_EXTENSION_SUFFIX, discover_sibling_volume_paths, multi_volume_base_name, parse_volume_file_name, volume_output_path,
 };
@@ -297,55 +299,61 @@ pub(crate) fn open_tzap_archive_with_key_options_multi(
     open_tzap_archive_cancellable(archive, password, recipient_private_key, recipient_private_key_bytes_list, None)
 }
 
-/// Opens an explicitly assembled candidate volume set. Repair uses this to
-/// verify staged fixed copies together with untouched source volumes before
-/// publishing any output.
-pub(crate) fn open_tzap_archive_from_paths(
+/// Opens repair inputs with core's per-volume credential handling. Staged
+/// output paths use strict validation, while discovered siblings can be skipped
+/// within the archive's stated volume-loss budget.
+pub(super) fn open_tzap_repair_from_paths(
     paths: &[PathBuf],
+    discovered: bool,
     password: Option<&str>,
     recipient_private_key: Option<&Path>,
     recipient_private_key_bytes_list: Option<&[Vec<u8>]>,
 ) -> Result<OpenedArchive, TzapError> {
-    let first_volume = paths.first().ok_or_else(|| io_error(Path::new("."), io::ErrorKind::NotFound, "no TZAP candidate volumes supplied"))?;
-    let kdf_params = read_kdf_params_from_path(first_volume)?;
-    let volume_files = paths
-        .iter()
-        .map(|path| File::open(path).map(|file| CancellableVolume { file, cancellation: None }).map_err(|source| TzapError::Io { path: path.clone(), source }))
-        .collect::<Result<Vec<_>, _>>()?;
-    if matches!(kdf_params, KdfParams::RecipientWrap { .. }) {
-        if password.is_some() {
-            return Err(TzapError::Format(FormatError::KeyMaterialMismatch));
-        }
-        if recipient_private_key.is_none() && recipient_private_key_bytes_list.is_none() {
-            return Err(TzapError::RecipientKeyRequired);
-        }
-        let lookup = match (recipient_private_key, recipient_private_key_bytes_list) {
-            (Some(path), None) => load_recipient_private_key_lookup(path)?,
-            (None, Some(bytes_list)) => load_recipient_private_key_lookup_from_bytes_list(bytes_list, "in-memory recipient key")?,
+    let files = if discovered {
+        tzap_core::recovery::open_salvage_volume_files(paths, true, |_, _| {})
+            .map_err(|error| TzapError::Io { path: error.path, source: error.source })?
+            .into_iter()
+            .map(|(_, file)| Arc::new(file))
+            .collect::<Vec<_>>()
+    } else {
+        paths.iter().map(|path| File::open(path).map(Arc::new).map_err(|source| TzapError::Io { path: path.clone(), source })).collect::<Result<Vec<_>, _>>()?
+    };
+    let inputs = || {
+        if discovered { SeekableVolumeInputs::from_discovery(files.clone()) } else { files.clone().into() }
+    };
+    let options = ReaderOptions::default();
+    if recipient_private_key.is_some() || recipient_private_key_bytes_list.is_some() {
+        let lookup = match (recipient_private_key, recipient_private_key_bytes_list, password) {
+            (Some(path), None, None) => load_recipient_private_key_lookup(path)?,
+            (None, Some(bytes_list), None) => load_recipient_private_key_lookup_from_bytes_list(bytes_list, "in-memory recipient key")?,
             _ => return Err(TzapError::Format(FormatError::KeyMaterialMismatch)),
         };
         let mut stats = RecipientWrapOpenStats::default();
-        return open_seekable_archive_volumes_with_recipient_wrap_resolver_options(
-            volume_files,
+        return OpenedArchive::open_seekable_inputs_with_recipient_wrap_resolver(
+            inputs(),
             |context| Ok(recipient_wrap_candidates_for_record(&context, &lookup, &mut stats)),
-            ReaderOptions::default(),
+            options,
         )
+        .map(|(opened, _)| opened)
         .map_err(|source| recipient_wrap_open_error(source, &stats));
     }
-    if recipient_private_key.is_some() || recipient_private_key_bytes_list.is_some() {
-        return Err(TzapError::Format(FormatError::KeyMaterialMismatch));
+
+    let key = password.map_or(SeekableArchiveKey::Unencrypted, SeekableArchiveKey::Passphrase);
+    let open = |key| OpenedArchive::open_seekable_inputs(inputs(), key, None, options).map(|(opened, _)| opened);
+    match open(key) {
+        // Existing ZManager archives may use the legacy placeholder raw key.
+        Err(FormatError::ArchiveKeySourceMismatch { archive_kdf: KdfAlgo::Raw }) if password.is_none_or(str::is_empty) => {
+            open(SeekableArchiveKey::MasterKey(&placeholder_master_key()?)).map_err(Into::into)
+        }
+        // Repair has historically allowed an optional password on plaintext input.
+        Err(FormatError::ArchiveKeySourceMismatch { archive_kdf: KdfAlgo::None }) => open(SeekableArchiveKey::Unencrypted).map_err(Into::into),
+        Err(error) => Err(match tzap_core::recovery::classify_recovery_error(&error) {
+            super::RecoveryErrorKind::PasswordRequired => TzapError::PasswordRequired,
+            super::RecoveryErrorKind::RecipientKeyRequired => TzapError::RecipientKeyRequired,
+            _ => error.into(),
+        }),
+        Ok(opened) => Ok(opened),
     }
-    let master_key = match (&kdf_params, password) {
-        (KdfParams::None, _) | (KdfParams::Raw, None | Some("")) => placeholder_master_key()?,
-        (KdfParams::Argon2id { .. }, Some(password)) => MasterKey::derive_from_passphrase(&kdf_params, password)?,
-        (KdfParams::Argon2id { .. }, None) => return Err(TzapError::PasswordRequired),
-        (KdfParams::Raw, Some(_)) => return Err(TzapError::Format(FormatError::KeyMaterialMismatch)),
-        (KdfParams::RecipientWrap { .. }, _) => unreachable!("recipient wrap handled above"),
-    };
-    if volume_files.len() == 1 {
-        return open_seekable_archive(volume_files.into_iter().next().expect("one candidate volume"), &master_key).map_err(Into::into);
-    }
-    open_seekable_archive_volumes(volume_files, &master_key).map_err(Into::into)
 }
 
 /// [`open_tzap_archive_with_key_options_multi`] whose archive reads fail once

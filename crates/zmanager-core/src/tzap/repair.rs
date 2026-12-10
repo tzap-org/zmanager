@@ -1,9 +1,8 @@
 //! Safe TZAP archive and volume repair.
 
-use super::open::{discover_tzap_input_volume_paths, open_tzap_archive_from_paths, open_tzap_archive_with_key_options_multi};
+use super::open::{open_tzap_repair_from_paths, tzap_salvage_input_paths};
 use super::x509::{TzapX509TrustOptions, verify_opened_x509_root_auth};
 use super::{TzapError, io_error};
-use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -61,7 +60,8 @@ struct StagedVolume {
 /// damage exceeds the available recovery data, or if staging/publication fails.
 pub fn repair_tzap_archive(request: TzapRepairRequest<'_>) -> Result<TzapRepairReport, TzapError> {
     let TzapRepairRequest { archive, output, password, recipient_private_key, recipient_private_key_bytes_list, x509_trust } = request;
-    let opened = open_tzap_archive_with_key_options_multi(archive, password, recipient_private_key, recipient_private_key_bytes_list)?;
+    let source_paths = tzap_salvage_input_paths(archive);
+    let opened = open_tzap_repair_from_paths(&source_paths, source_paths.len() > 1, password, recipient_private_key, recipient_private_key_bytes_list)?;
     verify_repair_candidate(&opened, x509_trust)?;
 
     let plan = opened.repair_plan()?;
@@ -70,18 +70,9 @@ pub fn repair_tzap_archive(request: TzapRepairRequest<'_>) -> Result<TzapRepairR
     }
 
     let stripe_width = u32::from(opened.volume_header.stripe_width);
-    let source_paths = discover_tzap_input_volume_paths(archive);
-    let mut source_by_index = BTreeMap::new();
-    for path in &source_paths {
-        let index = source_volume_index(path, stripe_width)?;
-        if source_by_index.insert(index, path.clone()).is_some() {
-            return Err(TzapError::Format(FormatError::InvalidArchive("duplicate input volume index")));
-        }
-    }
     let output_base = output.map(Path::to_path_buf).unwrap_or_else(|| default_fixed_base(archive, stripe_width));
 
     let mut staged = Vec::with_capacity(stripe_width as usize);
-    let mut staged_by_index = BTreeMap::new();
     // Publish a complete standalone archive set. Unchanged volumes are copied
     // through the same repair writer so every output is part of one verified,
     // self-contained set and callers never have to combine originals with fixes.
@@ -101,22 +92,11 @@ pub fn repair_tzap_archive(request: TzapRepairRequest<'_>) -> Result<TzapRepairR
             .map_err(|source| TzapError::Io { path: parent.to_path_buf(), source })?;
         let report = plan.write_repaired_volume(volume_index, temp.as_file_mut()).map_err(|error| TzapError::Repair(error.to_string()))?;
         temp.as_file_mut().sync_all().map_err(|source| TzapError::Io { path: destination.clone(), source })?;
-        let slot = staged.len();
-        staged_by_index.insert(volume_index, slot);
         staged.push(StagedVolume { report, temp, output: destination });
     }
 
-    let mut candidate_paths = Vec::with_capacity(stripe_width as usize);
-    for volume_index in 0..stripe_width {
-        if let Some(slot) = staged_by_index.get(&volume_index) {
-            candidate_paths.push(staged[*slot].temp.path().to_path_buf());
-        } else if let Some(path) = source_by_index.get(&volume_index) {
-            candidate_paths.push(path.clone());
-        } else {
-            return Err(TzapError::Format(FormatError::InvalidArchive("repair candidate set is missing a volume")));
-        }
-    }
-    let candidate = open_tzap_archive_from_paths(&candidate_paths, password, recipient_private_key, recipient_private_key_bytes_list)?;
+    let candidate_paths = staged.iter().map(|volume| volume.temp.path().to_path_buf()).collect::<Vec<_>>();
+    let candidate = open_tzap_repair_from_paths(&candidate_paths, false, password, recipient_private_key, recipient_private_key_bytes_list)?;
     verify_repair_candidate(&candidate, x509_trust)?;
     if !candidate.repair_plan()?.is_empty() {
         return Err(TzapError::Format(FormatError::InvalidArchive("fixed candidate still requires recovery after reopening")));
@@ -153,20 +133,6 @@ fn verify_repair_candidate(opened: &OpenedArchive, trust: &TzapX509TrustOptions)
         _ => {}
     }
     Ok(())
-}
-
-fn source_volume_index(path: &Path, stripe_width: u32) -> Result<u32, TzapError> {
-    let parsed_index =
-        path.file_name().and_then(|name| name.to_str()).and_then(parse_volume_file_name).and_then(|parsed| u32::try_from(parsed.volume_index).ok());
-    let index = match (stripe_width, parsed_index) {
-        (1, None) => 0,
-        (_, Some(index)) => index,
-        _ => return Err(TzapError::Format(FormatError::InvalidArchive("multi-volume TZAP input has an unnumbered volume path"))),
-    };
-    if index >= stripe_width {
-        return Err(TzapError::Format(FormatError::InvalidArchive("input volume index exceeds archive stripe width")));
-    }
-    Ok(index)
 }
 
 fn default_fixed_base(archive: &Path, stripe_width: u32) -> PathBuf {

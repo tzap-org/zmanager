@@ -231,6 +231,7 @@ fn run_tzap_salvage(
                         "restored_requested_entries": report.restored_requested_entries,
                         "restored_entries": restored,
                         "skipped_entries": skipped,
+                        "retry_destination": report.failed && report.retry_destination,
                         "warnings": report.warnings,
                     })
                 );
@@ -238,6 +239,9 @@ fn run_tzap_salvage(
                 println!("salvage restored {restored} entr{}; skipped {skipped}", if restored == 1 { "y" } else { "ies" });
                 for warning in report.warnings {
                     print_error_line(global, format_args!("salvage warning: {warning}"));
+                }
+                if report.failed && report.retry_destination {
+                    print_error_line(global, format_args!("Choose a different destination folder and retry salvage."));
                 }
             }
             if report.failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }

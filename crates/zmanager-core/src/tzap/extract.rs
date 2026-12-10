@@ -42,6 +42,7 @@ pub struct TzapSalvageReport {
     pub restored_entries: usize,
     pub skipped_entries: usize,
     pub failed: bool,
+    pub retry_destination: bool,
     pub warnings: Vec<String>,
 }
 
@@ -195,7 +196,7 @@ pub fn salvage_tzap_extract(
         warnings.push(format!("Skipped volume {}: {error}", path.display()));
     })
     .map_err(|error| TzapError::Io { path: error.path, source: error.source })?;
-    let volumes = files.into_iter().map(|(_, file)| file).collect::<Vec<_>>();
+    let (opened_paths, volumes): (Vec<_>, Vec<_>) = files.into_iter().unzip();
     let key = password.map_or(SeekableArchiveKey::Unencrypted, SeekableArchiveKey::Passphrase);
     let opened = SalvageArchive::open_with_key(SeekableVolumeInputs::from_discovery(volumes), key, tzap_core::ReaderOptions::default()).map_err(|error| {
         let kind = tzap_core::recovery::classify_recovery_error(&error);
@@ -206,6 +207,13 @@ pub fn salvage_tzap_extract(
             _ => TzapError::Repair(format!("{error}: {}: {}", error.cause, error.cause.cause)),
         }
     })?;
+    let volume_report = opened.volume_report();
+    for rejected in &volume_report.rejected {
+        warnings.push(format!("Skipped volume {}: {}", opened_paths[rejected.input_index].display(), rejected.cause));
+    }
+    if !volume_report.missing_volume_indexes.is_empty() {
+        warnings.push(format!("Missing volume indexes {:?}", volume_report.missing_volume_indexes));
+    }
     let destination = destination.as_ref();
     crate::safety::prepare_destination_root(destination).map_err(|source| TzapError::Io { path: destination.to_path_buf(), source })?;
     let report = opened.extract_to(destination, &[], restore_options.core_options(false)).map_err(|error| TzapError::Repair(error.to_string()))?;
@@ -224,6 +232,7 @@ pub fn salvage_tzap_extract(
         restored_entries,
         skipped_entries,
         failed: report.extraction.operation_outcome == tzap_core::OperationOutcome::Failed,
+        retry_destination: report.has_destination_failure(),
         warnings,
     })
 }
