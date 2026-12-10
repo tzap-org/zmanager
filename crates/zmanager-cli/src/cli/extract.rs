@@ -216,6 +216,8 @@ fn run_tzap_salvage(
     allow_prompt: bool,
     global: &GlobalOptions,
 ) -> ExitCode {
+    use zmanager_core::engine::tzap::RecoveryErrorKind;
+
     match zmanager_core::engine::tzap::salvage_tzap_extract(archive, destination, password, restore_options.into()) {
         Ok(report) => {
             let restored = report.restored_entries;
@@ -240,7 +242,7 @@ fn run_tzap_salvage(
             }
             if report.failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
         }
-        Err(error) if allow_prompt && matches!(error, zmanager_core::engine::tzap::TzapError::PasswordRequired) => retry_password_required(
+        Err(error) if allow_prompt && error.recovery_kind() == RecoveryErrorKind::PasswordRequired => retry_password_required(
             global,
             "salvage failed: ",
             Some("Archive password: "),
@@ -248,10 +250,18 @@ fn run_tzap_salvage(
             |password| run_tzap_salvage(archive, destination, Some(password.expose_secret()), restore_options, false, global),
         ),
         Err(error) => {
+            let kind = error.recovery_kind();
+            let mut message = error.to_string();
+            if kind == RecoveryErrorKind::UnidentifiedPrimary {
+                message.push_str(". Select a known surviving volume and retry salvage.");
+            }
             if global.json {
-                println!("{}", serde_json::json!({"ok": false, "salvage": true, "error": error.to_string()}));
+                println!("{}", serde_json::json!({"ok": false, "salvage": true, "error": message}));
             } else {
-                print_error_line(global, format_args!("salvage failed: {error}"));
+                print_error_line(global, format_args!("salvage failed: {message}"));
+                if kind == RecoveryErrorKind::HeaderAuthentication {
+                    print_error_line(global, format_args!("Check the password. A volume header may also be damaged."));
+                }
             }
             ExitCode::FAILURE
         }

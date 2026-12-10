@@ -29,8 +29,9 @@ pub use listing::{
 pub(crate) use listing::{list_tzap_index_with_optional_password, list_tzap_index_with_recipient_key, list_tzap_index_with_recipient_key_bytes_list};
 pub(crate) use open::discover_tzap_input_volume_paths;
 pub use open::is_tzap_archive_path;
-pub use open::{TzapPublicMetadataSummary, TzapPublicVolumeSummary, has_existing_tzap_input_volume, summarize_tzap_public_metadata};
+pub use open::{TzapPublicMetadataSummary, TzapPublicVolumeSummary, has_existing_tzap_input_volume, inspect_tzap_salvage, summarize_tzap_public_metadata};
 pub use repair::{TzapFixedVolume, TzapRepairReport, TzapRepairRequest, repair_tzap_archive};
+pub use tzap_core::recovery::{RecoveryErrorKind, SalvageEligibility};
 pub use verification::{
     TzapArchiveSignatureCheck, TzapArchiveSignerDetails, TzapArchiveStatusCheck, TzapArchiveTimeCheck, TzapArchiveTrustCheck, TzapArchiveVerification,
     TzapArchiveVerificationOutcome, verify_tzap_archive_public_no_key, verify_tzap_archive_public_no_key_with_signer_predicate,
@@ -68,6 +69,18 @@ pub enum TzapError {
     RecipientKeyRequired,
     /// Job was cancelled cooperatively.
     Cancelled,
+}
+
+impl TzapError {
+    /// Classifies recovery failures for callers without exposing wire details.
+    pub fn recovery_kind(&self) -> RecoveryErrorKind {
+        match self {
+            Self::PasswordRequired => RecoveryErrorKind::PasswordRequired,
+            Self::RecipientKeyRequired => RecoveryErrorKind::RecipientKeyRequired,
+            Self::Repair(_) | Self::X509RootAuth(_) => RecoveryErrorKind::Archive,
+            _ => tzap_core::recovery::classify_recovery_error(self),
+        }
+    }
 }
 
 impl fmt::Display for TzapError {

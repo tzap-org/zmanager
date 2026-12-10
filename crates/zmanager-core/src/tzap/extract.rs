@@ -189,31 +189,36 @@ pub fn salvage_tzap_extract(
 ) -> Result<TzapSalvageReport, TzapError> {
     use tzap_core::reader::{SalvageArchive, SeekableArchiveKey, SeekableVolumeInputs};
 
-    let archive_path = archive.as_ref();
-    let volume_paths = super::open::discover_tzap_input_volume_paths(archive_path);
-    let files = volume_paths
-        .iter()
-        .map(|path| std::fs::File::open(path).map_err(|source| TzapError::Io { path: path.clone(), source }))
-        .collect::<Result<Vec<_>, _>>()?;
-    if files.is_empty() {
-        return Err(TzapError::Io { path: archive_path.to_path_buf(), source: io::Error::new(io::ErrorKind::NotFound, "no TZAP input volumes found") });
-    }
-    let first_volume = volume_paths.first().expect("non-empty volume list checked above");
-    match super::open::read_kdf_params_from_path(first_volume)? {
-        tzap_core::KdfParams::Argon2id { .. } if password.is_none() => return Err(TzapError::PasswordRequired),
-        tzap_core::KdfParams::RecipientWrap { .. } => return Err(TzapError::RecipientKeyRequired),
-        _ => {}
-    }
+    let volume_paths = super::open::tzap_salvage_input_paths(archive.as_ref());
+    let mut warnings = Vec::new();
+    let files = tzap_core::recovery::open_salvage_volume_files(&volume_paths, true, |path, error| {
+        warnings.push(format!("Skipped volume {}: {error}", path.display()));
+    })
+    .map_err(|error| TzapError::Io { path: error.path, source: error.source })?;
+    let volumes = files.into_iter().map(|(_, file)| file).collect::<Vec<_>>();
     let key = password.map_or(SeekableArchiveKey::Unencrypted, SeekableArchiveKey::Passphrase);
-    let opened = SalvageArchive::open_with_key(SeekableVolumeInputs::from_discovery(files), key, tzap_core::ReaderOptions::default())
-        .map_err(|error| TzapError::Repair(format!("salvage open failed: {}; {}", error, error.cause)))?;
+    let opened = SalvageArchive::open_with_key(SeekableVolumeInputs::from_discovery(volumes), key, tzap_core::ReaderOptions::default()).map_err(|error| {
+        let kind = tzap_core::recovery::classify_recovery_error(&error);
+        match kind {
+            super::RecoveryErrorKind::HeaderAuthentication | super::RecoveryErrorKind::UnidentifiedPrimary => TzapError::Format(error.cause.cause),
+            super::RecoveryErrorKind::PasswordRequired => TzapError::PasswordRequired,
+            super::RecoveryErrorKind::RecipientKeyRequired => TzapError::RecipientKeyRequired,
+            _ => TzapError::Repair(format!("{error}: {}: {}", error.cause, error.cause.cause)),
+        }
+    })?;
     let destination = destination.as_ref();
     crate::safety::prepare_destination_root(destination).map_err(|source| TzapError::Io { path: destination.to_path_buf(), source })?;
     let report = opened.extract_to(destination, &[], restore_options.core_options(false)).map_err(|error| TzapError::Repair(error.to_string()))?;
     let restored_entries = report.extraction.restored.len();
-    let skipped_entries = report.extraction.entry_outcomes.len().saturating_sub(restored_entries);
-    let warnings =
-        report.extraction.entry_outcomes.iter().filter_map(|outcome| outcome.format_error.map(|error| format!("{}: {error}", outcome.archive_path))).collect();
+    let skipped_entries = report
+        .extraction
+        .entry_outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(outcome.disposition, tzap_core::format::ArchiveEntryDisposition::Skipped | tzap_core::format::ArchiveEntryDisposition::FailedEntry)
+        })
+        .count();
+    warnings.extend(report.extraction.entry_outcomes.iter().map(|outcome| format!("{}: {}", outcome.archive_path, outcome.cause)));
     Ok(TzapSalvageReport {
         restored_requested_entries: report.restored_requested_entries,
         restored_entries,

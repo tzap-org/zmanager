@@ -3066,6 +3066,7 @@ fn salvage_tzap_extract_publishes_healthy_entries_when_another_file_is_unrecover
 
     assert!(!report.failed, "at least the independently healthy file should be salvaged: {report:?}");
     assert_eq!(report.restored_requested_entries, 1);
+    assert_eq!(report.skipped_entries, 1);
     assert_eq!(fs::read(destination.join("healthy.bin")).unwrap(), healthy_payload);
     assert!(!destination.join("damaged.bin").exists(), "unverified payload must not be published");
     assert!(!report.warnings.is_empty(), "the omitted damaged file must be reported");

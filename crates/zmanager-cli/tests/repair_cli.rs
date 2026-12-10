@@ -57,6 +57,20 @@ fn extract_salvage_restores_safe_files_and_reports_failures() {
     let create_output = create.wait_with_output().unwrap();
     assert_success("zm create encrypted TZAP for salvage", &create_output);
 
+    let mut repair = Command::new(zm_path())
+        .args(["repair", archive.to_str().unwrap(), "--json", "--password-stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    repair.stdin.take().unwrap().write_all(b"incorrect\n").unwrap();
+    let failed = repair.wait_with_output().unwrap();
+    assert_failure("zm repair with a rejected password", &failed);
+    let response: serde_json::Value = serde_json::from_slice(&failed.stdout).unwrap();
+    assert_eq!(response["error"], "repair_failed");
+    assert_eq!(response["can_salvage"], true);
+
     let destination = temp.path("restored");
     let mut extract = Command::new(zm_path())
         .args(["extract", archive.to_str().unwrap(), "--salvage", "-C", destination.to_str().unwrap(), "--json", "--password-stdin"])

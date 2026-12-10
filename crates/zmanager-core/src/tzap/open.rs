@@ -1,6 +1,8 @@
 //! TZAP archive opening: key-option dispatch, volume discovery, and public
 //! header parsing used for password-free metadata summaries.
 
+use tzap_core::recovery::{SalvageEligibility, SalvageKeySupport, inspect_salvage_volume_set, salvage_eligibility};
+
 use super::{TzapError, io_error};
 use crate::jobs::CancellationToken;
 use crate::tzap::write::placeholder_master_key;
@@ -52,6 +54,7 @@ impl TzapPublicFormatSummary {
             recovery_algorithm: fec_algorithm_label(crypto_header.fec_algo),
             key_derivation: kdf_algorithm_label(crypto_header.kdf_algo),
             password_required: crypto_header.kdf_algo == KdfAlgo::Argon2id,
+            salvage_eligibility: salvage_eligibility(crypto_header.aead_algo, crypto_header.kdf_algo, SalvageKeySupport::PassphraseOnly),
             bit_rot_buffer_percentage: crypto_header.bit_rot_buffer_pct,
             volume_loss_tolerance: crypto_header.volume_loss_tolerance,
             data_shard_count: crypto_header.fec_data_shards,
@@ -118,6 +121,8 @@ pub struct TzapPublicFormatSummary {
     pub key_derivation: &'static str,
     /// Whether opening archive contents requires a password.
     pub password_required: bool,
+    /// File salvage support using ZManager's passphrase reader.
+    pub salvage_eligibility: SalvageEligibility,
     /// Per-object bit-rot recovery budget percentage.
     pub bit_rot_buffer_percentage: u8,
     /// Number of missing volumes the archive is intended to tolerate.
@@ -170,6 +175,20 @@ pub fn summarize_tzap_public_metadata(archive_path: impl AsRef<Path>) -> Result<
         volume_paths.iter().find(|path| path.exists()).ok_or_else(|| io_error(requested_path, io::ErrorKind::NotFound, "no TZAP input volumes found"))?;
     let mut first_volume_file = File::open(first_volume_path).map_err(|source| TzapError::Io { path: first_volume_path.clone(), source })?;
     summarize_tzap_public_metadata_from(requested_path, &volume_paths, &mut first_volume_file)
+}
+
+/// Inspects whether ZManager can attempt file salvage for this archive.
+pub fn inspect_tzap_salvage(archive_path: impl AsRef<Path>) -> SalvageEligibility {
+    inspect_salvage_volume_set(tzap_salvage_input_paths(archive_path.as_ref()).iter().map(|path| File::open(path).ok()), SalvageKeySupport::PassphraseOnly)
+}
+
+/// Anchors salvage discovery to the selected volume when it is present.
+pub(super) fn tzap_salvage_input_paths(archive_path: &Path) -> Vec<PathBuf> {
+    let mut paths = discover_tzap_input_volume_paths(archive_path);
+    if let Some(index) = paths.iter().position(|path| path.file_name() == archive_path.file_name()) {
+        paths[..=index].rotate_right(1);
+    }
+    paths
 }
 
 /// Summarizes public metadata from an already-opened first volume.

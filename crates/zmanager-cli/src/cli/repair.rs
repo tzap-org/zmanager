@@ -2,6 +2,7 @@ use crate::cli::options::{GlobalOptions, parse_global_option, read_optional_pass
 use crate::cli::usage::{command_usage_error, print_error_line, print_help_stdout, print_success_line, retry_password_required, wants_help};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use zmanager_core::engine::tzap::{RecoveryErrorKind, TzapError, inspect_tzap_salvage};
 
 #[derive(Default)]
 struct RepairRequest {
@@ -63,33 +64,43 @@ pub(crate) fn repair_command(args: &[String], global: GlobalOptions) -> ExitCode
             print_repair_success(&request, &report, &global);
             ExitCode::SUCCESS
         }
-        Err(error) if matches!(error, zmanager_core::engine::tzap::TzapError::PasswordRequired) && password.is_none() && !global.json => {
-            retry_password_required(
-                &global,
-                "repair failed: ",
-                Some("Archive password: "),
-                |message| print_error_line(&global, format_args!("{message}")),
-                |password| match run(Some(password.expose_secret())) {
-                    Ok(report) => {
-                        print_repair_success(&request, &report, &global);
-                        ExitCode::SUCCESS
-                    }
-                    Err(error) => {
-                        print_error_line(&global, format_args!("repair failed: {error}"));
-                        ExitCode::FAILURE
-                    }
-                },
-            )
+        Err(error) if error.recovery_kind() == RecoveryErrorKind::PasswordRequired && password.is_none() && !global.json => retry_password_required(
+            &global,
+            "repair failed: ",
+            Some("Archive password: "),
+            |message| print_error_line(&global, format_args!("{message}")),
+            |password| match run(Some(password.expose_secret())) {
+                Ok(report) => {
+                    print_repair_success(&request, &report, &global);
+                    ExitCode::SUCCESS
+                }
+                Err(error) => report_repair_failure(&request, &error, &global),
+            },
+        ),
+        Err(error) => report_repair_failure(&request, &error, &global),
+    }
+}
+
+fn report_repair_failure(request: &RepairRequest, error: &TzapError, global: &GlobalOptions) -> ExitCode {
+    let kind = error.recovery_kind();
+    let can_salvage = kind.offers_salvage(|| inspect_tzap_salvage(&request.archive));
+    if global.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "ok": false, "error": "repair_failed", "message": error.to_string(), "can_salvage": can_salvage,
+            })
+        );
+    } else {
+        print_error_line(global, format_args!("repair failed: {error}"));
+        if kind == RecoveryErrorKind::HeaderAuthentication {
+            print_error_line(global, format_args!("Check the password. A volume header may also be damaged."));
         }
-        Err(error) => {
-            if global.json {
-                println!("{}", serde_json::json!({"ok": false, "error": "repair_failed", "message": error.to_string()}));
-            } else {
-                print_error_line(&global, format_args!("repair failed: {error}"));
-            }
-            ExitCode::FAILURE
+        if can_salvage {
+            print_error_line(global, format_args!("Try zm extract --salvage to recover readable files."));
         }
     }
+    ExitCode::FAILURE
 }
 
 fn print_repair_success(request: &RepairRequest, report: &zmanager_core::engine::tzap::TzapRepairReport, global: &GlobalOptions) {
