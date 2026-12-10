@@ -231,10 +231,33 @@ fn reference_tzap_cross_checks_basic_and_feature_matrix() {
     let zero_one_missing = copy_tzap_volume_set(&temp, "zero-redundancy", "zero-one-missing", 2, &[1]);
     assert_tzap_and_zm_open_rejected(&tzap, &zero_one_missing, &TzapAccess::default(), "missing zero-redundancy volume");
 
-    // Corrupt the critical volume-header magic. This must be rejected by both
-    // readers before any metadata or payload recovery is attempted.
+    // Use an archive without bit-rot recovery so this case verifies strict
+    // rejection of a damaged physical header, rather than in-budget repair.
+    let strict_header_archive = temp.path("strict-header.tzap");
+    let mut strict_header_create = Command::new(&tzap);
+    strict_header_create
+        .args([
+            "create",
+            "--quiet",
+            "--password-stdin",
+            "--argon2-t-cost",
+            "1",
+            "--argon2-m-cost-kib",
+            "8192",
+            "--argon2-parallelism",
+            "1",
+            "--volume-loss-tolerance",
+            "0",
+            "--bit-rot-buffer-pct",
+            "0",
+            "--output",
+        ])
+        .arg(&strict_header_archive)
+        .arg(&source);
+    assert_success("tzap creates strict-header archive", &run_with_optional_stdin(strict_header_create, Some("reference password")));
+
     let tampered_archive = temp.path("tampered.tzap");
-    let mut tampered_bytes = fs::read(&password_archive).unwrap();
+    let mut tampered_bytes = fs::read(&strict_header_archive).unwrap();
     tampered_bytes[0] ^= 1;
     fs::write(&tampered_archive, tampered_bytes).unwrap();
     assert_tzap_and_zm_open_rejected(&tzap, &tampered_archive, &TzapAccess::password("reference password"), "tampered header");
@@ -271,6 +294,73 @@ fn reference_tzap_cross_checks_basic_and_feature_matrix() {
     let (_wrong_recipient_certificate, wrong_recipient_key) = create_self_signed_p256_certificate(&openssl, &temp, "wrong-recipient");
     let wrong_recipient_access = TzapAccess { recipient_key: Some(&wrong_recipient_key), ..TzapAccess::default() };
     assert_tzap_and_zm_open_rejected(&tzap, &recipient_archive, &wrong_recipient_access, "wrong recipient key");
+}
+
+#[test]
+fn reference_tzap_and_zm_repair_in_budget_damaged_block_record() {
+    let Some(tzap) = find_on_path("tzap") else {
+        record_optional_skip("TZAP header-recovery cross-check: reference tzap command is not installed");
+        return;
+    };
+
+    let temp = TestDir::new("external-tzap-header-recovery");
+    create_tzap_reference_payload(&temp);
+    let source = temp.path("payload");
+    let archive = temp.path("recovery-enabled.tzap");
+    let mut create = Command::new(&tzap);
+    create
+        .args([
+            "create",
+            "--quiet",
+            "--password-stdin",
+            "--argon2-t-cost",
+            "1",
+            "--argon2-m-cost-kib",
+            "8192",
+            "--argon2-parallelism",
+            "1",
+            "--volume-loss-tolerance",
+            "0",
+            "--bit-rot-buffer-pct",
+            "5",
+            "--output",
+        ])
+        .arg(&archive)
+        .arg(&source);
+    assert_success("tzap creates recovery-enabled archive", &run_with_optional_stdin(create, Some("reference password")));
+
+    let damaged = temp.path("damaged-block.tzap");
+    let original = fs::read(&archive).unwrap();
+    let mut bytes = original.clone();
+    let record_magic = bytes.windows(4).position(|window| window == b"TZBK").expect("archive contains a BlockRecord");
+    bytes[record_magic] ^= 1;
+    fs::write(&damaged, &bytes).unwrap();
+
+    let access = TzapAccess::password("reference password");
+    let mut list = Command::new(&tzap);
+    list.args(["list", "--quiet"]).arg(&damaged);
+    add_tzap_open_args(&mut list, &access);
+    let listing = run_with_optional_stdin(list, access.password);
+    assert_success("tzap lists archive with recoverable BlockRecord damage", &listing);
+    let names = String::from_utf8_lossy(&listing.stdout);
+    assert!(names.lines().any(|name| name == "payload/README.txt"), "recovered listing omitted the payload file:\n{names}");
+
+    let mut repair = Command::new(zm_path());
+    repair.args(["repair", "--password-stdin", "--json"]).arg(&damaged);
+    let repaired = run_with_optional_stdin(repair, access.password);
+    assert_success("zm repairs recoverable BlockRecord damage", &repaired);
+    let repair_report: Value = serde_json::from_slice(&repaired.stdout).unwrap();
+    assert_eq!(repair_report["ok"], true);
+    assert_eq!(repair_report["already_clean"], false);
+    assert_eq!(repair_report["fixed_volumes"].as_array().unwrap().len(), 1);
+    let fixed_path = temp.path("damaged-block.fixed.tzap");
+    assert_eq!(repair_report["fixed_volumes"][0]["path"], fixed_path.display().to_string());
+    assert_eq!(fs::read(&fixed_path).unwrap(), original, "fixed copy must restore the source volume bytes");
+    let mut verify_fixed = Command::new(&tzap);
+    verify_fixed.args(["verify", "--json"]).arg(&fixed_path);
+    add_tzap_verify_args(&mut verify_fixed, &access);
+    assert_success("tzap verifies the fixed copy", &run_with_optional_stdin(verify_fixed, access.password));
+    assert_eq!(fs::read(&damaged).unwrap()[record_magic], bytes[record_magic], "repair must leave the damaged input untouched");
 }
 
 #[derive(Default)]

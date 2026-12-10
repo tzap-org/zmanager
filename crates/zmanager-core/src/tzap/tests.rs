@@ -2,11 +2,11 @@
 //! private module internals live inside the module they belong to.
 
 use super::{
-    TzapCreateOptions, TzapExtractKeySource, TzapExtractRequest, TzapKeySource, TzapPublicSignatureStatus, TzapRestoreOptions, TzapRestorePolicy,
-    TzapSelectedEntry, TzapSelectedExtractRequest, TzapX509SigningOptions, TzapX509TrustOptions, copy_tzap_file_to_writer, copy_tzap_files_to_writer,
-    create_tzap_from_manifest_with_context, extract_tzap, extract_tzap_selected, inspect_tzap_x509_public_no_key_signer,
-    list_tzap_index_with_optional_password, list_tzap_with_optional_password, list_tzap_with_password, list_tzap_with_recipient_key,
-    summarize_tzap_public_display, summarize_tzap_public_metadata, test_tzap_with_password_filter_and_x509_trust,
+    TzapCreateOptions, TzapExtractKeySource, TzapExtractRequest, TzapKeySource, TzapPublicSignatureStatus, TzapRepairRequest, TzapRestoreOptions,
+    TzapRestorePolicy, TzapSelectedEntry, TzapSelectedExtractRequest, TzapX509SigningOptions, TzapX509TrustOptions, copy_tzap_file_to_writer,
+    copy_tzap_files_to_writer, create_tzap_from_manifest_with_context, extract_tzap, extract_tzap_selected, inspect_tzap_x509_public_no_key_signer,
+    list_tzap_index_with_optional_password, list_tzap_with_optional_password, list_tzap_with_password, list_tzap_with_recipient_key, repair_tzap_archive,
+    salvage_tzap_extract, summarize_tzap_public_display, summarize_tzap_public_metadata, test_tzap_with_password_filter_and_x509_trust,
     test_tzap_with_recipient_key_filter_and_x509_trust, verify_tzap_x509_public_no_key,
 };
 use crate::jobs::{CancellationToken, JobContext};
@@ -276,8 +276,8 @@ fn security_descriptor_component(descriptor: &[u8], offset_field: usize, acl: bo
     descriptor.get(offset..offset.checked_add(length)?)
 }
 
-use tzap_core::format::{CRITICAL_METADATA_RECOVERY_HEADER_LEN, CRITICAL_RECOVERY_LOCATOR_LEN, FormatError};
-use tzap_core::wire::CriticalRecoveryLocator;
+use tzap_core::format::{BLOCK_RECORD_FRAMING_LEN, BlockKind, CRITICAL_METADATA_RECOVERY_HEADER_LEN, CRITICAL_RECOVERY_LOCATOR_LEN, FormatError};
+use tzap_core::wire::{BlockRecord, CriticalRecoveryLocator, CryptoHeader, VolumeHeader};
 use tzap_core::{KdfParams, MasterKey, RegularFile, RootAuthWriterConfig, WriterOptions, write_archive_with_kdf, write_archive_with_root_auth};
 use tzap_plugin_signing::x509_chain::{X509_AUTHENTICATOR_ID, X509_SIGNER_IDENTITY_TYPE_DER_CERT, X509RootAuthSigner};
 
@@ -1372,6 +1372,16 @@ fn create_and_test_tzap_with_x509_root_auth() {
 
     let trust = TzapX509TrustOptions { trusted_ca_certificates: vec![root_ca_path], trusted_system_roots: false, include_official_tzap_root: false };
     let report = test_tzap_with_password_filter_and_x509_trust(&archive, "secret", |_| true, Some(&trust)).unwrap();
+    let repair_report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+    assert!(repair_report.already_clean, "repair must honor trusted X.509 RootAuth for an already clean archive");
     let root_auth = report.x509_root_auth.unwrap();
 
     assert_eq!(report.tested_entries, 1);
@@ -2703,4 +2713,467 @@ fn cancelled_archive_test_reports_cancellation() {
     token.cancel();
     let error = super::test_tzap_cancellable(&archive, None, None, None, |_| true, None, Some(&token)).unwrap_err();
     assert!(matches!(error, super::TzapError::Cancelled), "{error}");
+}
+
+fn write_repair_fixture(temp: &TestDir, name: &str, stripe_width: u32, volume_loss_tolerance: u8, bit_rot_buffer_pct: u8) -> (PathBuf, Vec<Vec<u8>>) {
+    write_repair_fixture_with_payload(temp, name, stripe_width, volume_loss_tolerance, bit_rot_buffer_pct, 64 * 1024)
+}
+
+fn write_repair_fixture_with_payload(
+    temp: &TestDir,
+    name: &str,
+    stripe_width: u32,
+    volume_loss_tolerance: u8,
+    bit_rot_buffer_pct: u8,
+    payload_len: usize,
+) -> (PathBuf, Vec<Vec<u8>>) {
+    let kdf = KdfParams::Argon2id { t_cost: 1, m_cost_kib: 8, parallelism: 1, salt: b"repair01".to_vec() };
+    let key = MasterKey::derive_from_passphrase(&kdf, "secret").unwrap();
+    let payload = pseudo_random_bytes(payload_len, 0x7265_7061_6972);
+    let archive = write_archive_with_kdf(
+        &[RegularFile::new("payload.txt", &payload)],
+        &key,
+        WriterOptions {
+            block_size: 4096,
+            chunk_size: 32 * 1024,
+            envelope_target_size: 32 * 1024,
+            stripe_width,
+            volume_loss_tolerance,
+            bit_rot_buffer_pct,
+            fec_data_shards: 16,
+            fec_parity_shards: 1,
+            index_fec_data_shards: 4,
+            index_fec_parity_shards: 1,
+            index_root_fec_data_shards: 16,
+            index_root_fec_parity_shards: 1,
+            zstd_level: 1,
+            ..WriterOptions::default()
+        },
+        &kdf,
+    )
+    .unwrap();
+    let original_volumes = archive.volumes.clone();
+    if stripe_width == 1 {
+        let path = temp.path(format!("{name}.tzap"));
+        fs::write(&path, &archive.volumes[0]).unwrap();
+        (path, original_volumes)
+    } else {
+        let first = temp.path(format!("{name}.vol000.tzap"));
+        for (index, volume) in archive.volumes.iter().enumerate() {
+            fs::write(temp.path(format!("{name}.vol{index:03}.tzap")), volume).unwrap();
+        }
+        (first, original_volumes)
+    }
+}
+
+fn first_payload_data_record_offsets(volume: &[u8]) -> Vec<usize> {
+    let volume_header = VolumeHeader::parse(&volume[..tzap_core::format::VOLUME_HEADER_LEN]).unwrap();
+    let crypto_start = volume_header.crypto_header_offset as usize;
+    let crypto_end = crypto_start + volume_header.crypto_header_length as usize;
+    let crypto_header = CryptoHeader::parse(&volume[crypto_start..crypto_end], volume_header.crypto_header_length).unwrap();
+    let block_size = crypto_header.fixed.block_size as usize;
+    let record_len = block_size + BLOCK_RECORD_FRAMING_LEN;
+    let mut offsets = Vec::new();
+    let mut offset = crypto_end;
+    while offset + record_len <= volume.len() {
+        let Ok(record) = BlockRecord::parse(&volume[offset..offset + record_len], block_size) else {
+            break;
+        };
+        match record.kind {
+            BlockKind::PayloadData if offsets.is_empty() || offsets.last().is_some_and(|previous| *previous + record_len == offset) => offsets.push(offset),
+            BlockKind::PayloadData | BlockKind::PayloadParity => break,
+            _ if offsets.is_empty() => offset += record_len,
+            _ => break,
+        }
+        offset += record_len;
+    }
+    offsets
+}
+
+#[test]
+fn repair_tzap_writes_verified_fixed_copy_and_preserves_damaged_source() {
+    let temp = TestDir::new("tzap_repair_single_volume");
+    let (archive, originals) = write_repair_fixture(&temp, "damaged", 1, 0, 5);
+    let mut damaged = originals[0].clone();
+    let record_offset = *first_payload_data_record_offsets(&damaged).first().expect("fixture contains payload data");
+    damaged[record_offset + 16 + 32] ^= 1;
+    fs::write(&archive, &damaged).unwrap();
+
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+    let report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+
+    assert!(!report.already_clean);
+    assert_eq!(report.fixed_volumes.len(), 1);
+    assert_eq!(report.fixed_volumes[0].path, temp.path("damaged.fixed.tzap"));
+    assert_eq!(fs::read(&archive).unwrap(), damaged, "repair must preserve the damaged source");
+    assert_eq!(fs::read(&report.fixed_volumes[0].path).unwrap(), originals[0], "the fixed copy must restore the exact original volume bytes");
+    assert_eq!(list_tzap_with_password(&report.fixed_volumes[0].path, "secret").unwrap().entries[0].path, "payload.txt");
+}
+
+#[test]
+fn repair_tzap_restores_a_damaged_single_volume_header() {
+    let temp = TestDir::new("tzap_repair_single_header");
+    let (archive, originals) = write_repair_fixture(&temp, "header", 1, 0, 5);
+    let mut damaged = originals[0].clone();
+    damaged[0] ^= 0x55;
+    fs::write(&archive, &damaged).unwrap();
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+
+    let report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+
+    assert_eq!(report.fixed_volumes.len(), 1);
+    assert_eq!(report.fixed_volumes[0].path, temp.path("header.fixed.tzap"));
+    assert_eq!(fs::read(&archive).unwrap(), damaged);
+    assert_eq!(fs::read(&report.fixed_volumes[0].path).unwrap(), originals[0]);
+    assert_eq!(list_tzap_with_password(&report.fixed_volumes[0].path, "secret").unwrap().entries[0].path, "payload.txt");
+}
+
+#[test]
+fn repair_tzap_repairs_one_split_volume_without_replacing_any_source() {
+    let temp = TestDir::new("tzap_repair_split_volume");
+    let (archive, originals) = write_repair_fixture(&temp, "split", 4, 0, 5);
+    let damaged_path = temp.path("split.vol001.tzap");
+    let mut damaged = originals[1].clone();
+    damaged[0] ^= 1;
+    fs::write(&damaged_path, &damaged).unwrap();
+
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+    let report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+
+    assert_eq!(report.fixed_volumes.len(), 4, "repair outputs must form a complete standalone volume set");
+    assert_eq!(report.fixed_volumes[0].path, temp.path("split.fixed.vol000.tzap"));
+    assert_eq!(report.fixed_volumes[1].path, temp.path("split.fixed.vol001.tzap"));
+    assert_eq!(fs::read(&damaged_path).unwrap(), damaged);
+    for (index, original) in originals.iter().enumerate() {
+        let source = temp.path(format!("split.vol{index:03}.tzap"));
+        assert_eq!(fs::read(source).unwrap().as_slice(), if index == 1 { damaged.as_slice() } else { original.as_slice() });
+    }
+    for (index, original) in originals.iter().enumerate() {
+        assert_eq!(fs::read(&report.fixed_volumes[index].path).unwrap(), *original);
+    }
+}
+
+#[test]
+fn repair_tzap_fixes_every_damaged_volume_in_a_complete_archive_set() {
+    let temp = TestDir::new("tzap_repair_full_split_set");
+    let (archive, originals) = write_repair_fixture(&temp, "full", 4, 0, 5);
+    let mut damaged_volumes = Vec::new();
+    for index in [1usize, 2] {
+        let path = temp.path(format!("full.vol{index:03}.tzap"));
+        let mut damaged = originals[index].clone();
+        damaged[0] ^= 0x55;
+        fs::write(&path, &damaged).unwrap();
+        damaged_volumes.push((path, damaged));
+    }
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+
+    let report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+
+    assert_eq!(report.fixed_volumes.len(), 4, "the output must include every volume in the standalone set");
+    for ((source_path, damaged), index) in damaged_volumes.iter().zip([1usize, 2]) {
+        assert_eq!(fs::read(source_path).unwrap(), *damaged, "each damaged source must remain unchanged");
+        assert_eq!(report.fixed_volumes[index].volume_index, index as u32);
+        assert_eq!(fs::read(&report.fixed_volumes[index].path).unwrap(), originals[index]);
+    }
+    for index in [0usize, 3] {
+        assert_eq!(fs::read(&report.fixed_volumes[index].path).unwrap(), originals[index], "undamaged volumes are copied into the fixed set");
+    }
+}
+
+#[test]
+fn repair_tzap_reconstructs_a_missing_redundant_volume_beside_the_sources() {
+    let temp = TestDir::new("tzap_repair_missing_volume");
+    let (archive, originals) = write_repair_fixture(&temp, "redundant", 2, 1, 0);
+    let missing_path = temp.path("redundant.vol001.tzap");
+    fs::remove_file(&missing_path).unwrap();
+
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+    let report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+
+    assert_eq!(report.fixed_volumes.len(), 2);
+    assert_eq!(report.fixed_volumes[1].path, temp.path("redundant.fixed.vol001.tzap"));
+    assert!(report.fixed_volumes[1].reconstructed, "a missing volume should be reported as reconstructed");
+    assert_eq!(fs::read(&archive).unwrap(), originals[0], "the surviving source volume must remain unchanged");
+    assert_eq!(fs::read(&report.fixed_volumes[0].path).unwrap(), originals[0]);
+    assert_eq!(fs::read(&report.fixed_volumes[1].path).unwrap(), originals[1]);
+}
+
+#[test]
+fn repair_tzap_rejects_volume_loss_beyond_tolerance_without_partial_outputs() {
+    let temp = TestDir::new("tzap_repair_volume_loss_over_budget");
+    let (archive, _) = write_repair_fixture(&temp, "over-budget", 3, 1, 0);
+    fs::remove_file(temp.path("over-budget.vol001.tzap")).unwrap();
+    fs::remove_file(temp.path("over-budget.vol002.tzap")).unwrap();
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+
+    let result = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    });
+
+    assert!(result.is_err(), "volume loss beyond the archive tolerance must fail");
+    assert!(!temp.path("over-budget.fixed.vol001.tzap").exists());
+    assert!(!temp.path("over-budget.fixed.vol002.tzap").exists());
+}
+
+#[test]
+fn repair_tzap_rejects_payload_damage_beyond_fec_budget_without_outputs() {
+    let temp = TestDir::new("tzap_repair_payload_over_budget");
+    let (archive, originals) = write_repair_fixture(&temp, "payload-over-budget", 1, 0, 5);
+    let offsets = first_payload_data_record_offsets(&originals[0]);
+    assert!(offsets.len() >= 2, "fixture must contain two data records in one FEC stripe");
+    let mut damaged = originals[0].clone();
+    for offset in offsets.iter().take(2) {
+        damaged[offset + 16 + 32] ^= 0x5a;
+    }
+    fs::write(&archive, &damaged).unwrap();
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+
+    let result = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    });
+
+    assert!(result.is_err(), "repair must fail when payload damage exceeds the configured parity budget");
+    assert_eq!(fs::read(&archive).unwrap(), damaged, "failed repair must leave source bytes unchanged");
+    assert!(!temp.path("payload-over-budget.fixed.tzap").exists(), "failed repair must not publish a partial output");
+}
+
+#[test]
+fn salvage_tzap_extract_recovers_files_beyond_volume_loss_tolerance() {
+    let temp = TestDir::new("tzap_salvage_volume_tolerance");
+    let (archive, originals) = write_repair_fixture_with_payload(&temp, "salvage", 2, 0, 5, 1024);
+    fs::remove_file(temp.path("salvage.vol001.tzap")).unwrap();
+    let destination = temp.path("salvaged");
+
+    let report = salvage_tzap_extract(&archive, &destination, Some("secret"), TzapRestoreOptions::default()).unwrap();
+
+    assert!(!report.failed, "the intact payload should be salvageable despite exceeding volume-loss tolerance: {report:?}");
+    assert_eq!(report.restored_requested_entries, 1);
+    assert_eq!(fs::read(destination.join("payload.txt")).unwrap(), pseudo_random_bytes(1024, 0x7265_7061_6972));
+    assert_eq!(fs::read(&archive).unwrap(), originals[0], "salvage must not modify surviving volumes");
+}
+
+#[test]
+fn salvage_tzap_extract_reports_failure_when_payload_exceeds_fec_budget() {
+    let temp = TestDir::new("tzap_salvage_payload_over_budget");
+    let (archive, originals) = write_repair_fixture(&temp, "salvage-bad", 1, 0, 5);
+    let offsets = first_payload_data_record_offsets(&originals[0]);
+    assert!(offsets.len() >= 2);
+    let mut damaged = originals[0].clone();
+    for offset in offsets.iter().take(2) {
+        damaged[offset + 16 + 32] ^= 0xa5;
+    }
+    fs::write(&archive, &damaged).unwrap();
+    let destination = temp.path("salvage-failed");
+
+    let report = salvage_tzap_extract(&archive, &destination, Some("secret"), TzapRestoreOptions::default()).unwrap();
+
+    assert!(report.failed, "salvage must report failure when no requested entry passes integrity checks");
+    assert_eq!(report.restored_requested_entries, 0);
+    assert!(!destination.join("payload.txt").exists(), "failed payloads must not be published");
+    assert_eq!(fs::read(&archive).unwrap(), damaged);
+}
+
+#[test]
+fn salvage_tzap_extract_publishes_healthy_entries_when_another_file_is_unrecoverable() {
+    let temp = TestDir::new("tzap_salvage_partial");
+    let kdf = KdfParams::Argon2id { t_cost: 1, m_cost_kib: 8, parallelism: 1, salt: b"salvage1".to_vec() };
+    let key = MasterKey::derive_from_passphrase(&kdf, "secret").unwrap();
+    let damaged_payload = pseudo_random_bytes(64 * 1024, 0x6261_6421);
+    let healthy_payload = pseudo_random_bytes(8 * 1024, 0x676f_6f64);
+    let archive_data = write_archive_with_kdf(
+        &[RegularFile::new("damaged.bin", &damaged_payload), RegularFile::new("healthy.bin", &healthy_payload)],
+        &key,
+        WriterOptions {
+            block_size: 4096,
+            chunk_size: 32 * 1024,
+            envelope_target_size: 32 * 1024,
+            stripe_width: 1,
+            volume_loss_tolerance: 0,
+            bit_rot_buffer_pct: 5,
+            fec_data_shards: 16,
+            fec_parity_shards: 1,
+            index_fec_data_shards: 4,
+            index_fec_parity_shards: 1,
+            index_root_fec_data_shards: 16,
+            index_root_fec_parity_shards: 1,
+            zstd_level: 1,
+            ..WriterOptions::default()
+        },
+        &kdf,
+    )
+    .unwrap();
+    let archive = temp.path("partial.tzap");
+    let mut damaged_volume = archive_data.volumes[0].clone();
+    let payload_offsets = first_payload_data_record_offsets(&damaged_volume);
+    assert!(payload_offsets.len() >= 2);
+    for offset in payload_offsets.iter().take(2) {
+        damaged_volume[offset + 16 + 32] ^= 0xc3;
+    }
+    fs::write(&archive, &damaged_volume).unwrap();
+    let destination = temp.path("recovered");
+
+    let report = salvage_tzap_extract(&archive, &destination, Some("secret"), TzapRestoreOptions::default()).unwrap();
+
+    assert!(!report.failed, "at least the independently healthy file should be salvaged: {report:?}");
+    assert_eq!(report.restored_requested_entries, 1);
+    assert_eq!(fs::read(destination.join("healthy.bin")).unwrap(), healthy_payload);
+    assert!(!destination.join("damaged.bin").exists(), "unverified payload must not be published");
+    assert!(!report.warnings.is_empty(), "the omitted damaged file must be reported");
+}
+
+#[test]
+fn repair_tzap_restores_truncated_terminal_regions_and_locators() {
+    let temp = TestDir::new("tzap_repair_truncated_terminal");
+    let (archive, originals) = write_repair_fixture(&temp, "truncated", 1, 0, 0);
+    let locator = CriticalRecoveryLocator::parse(&originals[0][originals[0].len() - CRITICAL_RECOVERY_LOCATOR_LEN..]).unwrap();
+    let terminal_end = usize::try_from(locator.cmra_offset.checked_add(u64::from(locator.cmra_length)).unwrap()).unwrap();
+    assert!(terminal_end < originals[0].len(), "fixture must have recovery locators after its CMRA");
+    let truncated = &originals[0][..terminal_end];
+    fs::write(&archive, truncated).unwrap();
+
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+    let report = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+
+    assert_eq!(report.fixed_volumes.len(), 1);
+    assert_eq!(report.fixed_volumes[0].path, temp.path("truncated.fixed.tzap"));
+    assert_eq!(fs::metadata(&report.fixed_volumes[0].path).unwrap().len(), originals[0].len() as u64);
+    assert_eq!(fs::read(&report.fixed_volumes[0].path).unwrap(), originals[0]);
+    assert_eq!(fs::read(&archive).unwrap(), truncated, "terminal repair must keep the truncated input intact");
+}
+
+#[test]
+fn repair_tzap_is_noop_for_clean_archives_and_never_clobbers_outputs() {
+    let temp = TestDir::new("tzap_repair_output_safety");
+    let (archive, _) = write_repair_fixture(&temp, "clean", 1, 0, 5);
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+    let clean = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    })
+    .unwrap();
+    assert!(clean.already_clean);
+    assert!(clean.fixed_volumes.is_empty());
+    assert!(!temp.path("clean.fixed.tzap").exists());
+
+    let mut damaged = fs::read(&archive).unwrap();
+    damaged[0] ^= 1;
+    fs::write(&archive, &damaged).unwrap();
+    let occupied = temp.path("occupied.tzap");
+    fs::write(&occupied, b"keep me").unwrap();
+    let collision = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: Some(&occupied),
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    });
+    assert!(collision.is_err());
+    assert_eq!(fs::read(&occupied).unwrap(), b"keep me");
+
+    let self_output = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: Some(&archive),
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    });
+    assert!(self_output.is_err(), "repair must reject an output path that aliases the source");
+    assert_eq!(fs::read(&archive).unwrap(), damaged);
+}
+
+#[test]
+fn repair_tzap_rejects_wrong_password_and_damage_outside_recovery_budget_without_output() {
+    let temp = TestDir::new("tzap_repair_rejection");
+    let (archive, originals) = write_repair_fixture(&temp, "strict", 1, 0, 0);
+    let trust = TzapX509TrustOptions { trusted_ca_certificates: Vec::new(), trusted_system_roots: false, include_official_tzap_root: false };
+
+    let wrong_password = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("incorrect"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    });
+    assert!(wrong_password.is_err());
+    assert!(!temp.path("strict.fixed.tzap").exists());
+
+    let mut damaged = originals[0].clone();
+    damaged[0] ^= 1;
+    fs::write(&archive, &damaged).unwrap();
+    let unrecoverable = repair_tzap_archive(TzapRepairRequest {
+        archive: &archive,
+        output: None,
+        password: Some("secret"),
+        recipient_private_key: None,
+        recipient_private_key_bytes_list: None,
+        x509_trust: &trust,
+    });
+    assert!(unrecoverable.is_err());
+    assert_eq!(fs::read(&archive).unwrap(), damaged);
+    assert!(!temp.path("strict.fixed.tzap").exists());
 }

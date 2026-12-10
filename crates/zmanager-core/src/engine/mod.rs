@@ -30,9 +30,10 @@ pub use types::{
 pub mod tzap {
     pub use crate::tzap::{
         TzapArchiveSignatureCheck, TzapArchiveSignerDetails, TzapArchiveStatusCheck, TzapArchiveTimeCheck, TzapArchiveTrustCheck, TzapArchiveVerification,
-        TzapArchiveVerificationOutcome, TzapError, TzapPublicDisplaySummary, TzapPublicMetadataSummary, TzapPublicSignatureStatus, TzapPublicVolumeSummary,
-        TzapTestReport, TzapX509SignerInspection, TzapX509SigningOptions, TzapX509TrustAnchor, TzapX509TrustOptions, TzapX509VerificationReport,
-        inspect_tzap_x509_public_no_key_signer, inspect_tzap_x509_signer, resolve_default_signing_certificate_id, summarize_tzap_public_display,
+        TzapArchiveVerificationOutcome, TzapError, TzapFixedVolume, TzapPublicDisplaySummary, TzapPublicMetadataSummary, TzapPublicSignatureStatus,
+        TzapPublicVolumeSummary, TzapRepairReport, TzapRepairRequest, TzapSalvageReport, TzapTestReport, TzapX509SignerInspection, TzapX509SigningOptions,
+        TzapX509TrustAnchor, TzapX509TrustOptions, TzapX509VerificationReport, inspect_tzap_x509_public_no_key_signer, inspect_tzap_x509_signer,
+        repair_tzap_archive as repair_tzap, resolve_default_signing_certificate_id, salvage_tzap_extract, summarize_tzap_public_display,
         summarize_tzap_public_metadata, test_tzap_with_optional_password_filter_and_x509_trust, tzap_bootstrap_sidecar_path,
         tzap_x509_signing_options_from_catalog, tzap_x509_signing_options_from_inventory, verify_tzap_archive_public_no_key,
         verify_tzap_archive_public_no_key_with_signer_predicate, verify_tzap_x509_public_no_key,

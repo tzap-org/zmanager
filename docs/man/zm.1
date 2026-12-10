@@ -31,7 +31,7 @@ is a universal file archiver built for high-performance compression, safe
 extraction, and seamless handling of virtually any archive format.
 .Pp
 .Nm
-creates, extracts, lists, tests, and plans archives.
+creates, extracts, lists, tests, repairs, and plans archives.
 The public command surface is designed for scriptable stdout and human-readable
 diagnostics on stderr.
 .Pp
@@ -48,6 +48,23 @@ Extract an archive.
 List archive contents.
 .It Cm test Ar archive
 Test archive readability or integrity.
+.It Cm repair Ar archive
+Repair recoverable TZAP archive or volume damage and write verified fixed
+copies beside the input. If repair is needed, multi-volume archives produce a
+complete standalone set, including copies of undamaged volumes. Source volumes
+are never replaced.
+.Pp
+Use
+.Fl o , Fl -output
+to select an output base. Encrypted archives accept
+.Fl -password-stdin
+or
+.Fl -recipient-key .
+Signed archives can be checked with
+.Fl -trusted-ca-cert
+or
+.Fl -trusted-system-roots .
+The fixed volume set is reopened and verified before it is published.
 .It Cm plan Ar paths ...
 Show what
 .Cm create
@@ -244,6 +261,11 @@ The default is
 .It Fl -allow-degraded
 Permit unsupported metadata requested by the TZAP restoration policy to be
 skipped with diagnostics.
+.It Fl -salvage
+Recover independently readable files from an encrypted TZAP archive beyond
+its configured volume-loss tolerance. This currently restores all files with
+portable metadata and refuses existing destinations; selection, overwrite,
+recipient-key, and metadata-policy options are unsupported.
 .El
 .Sh LIST OPTIONS
 .Bl -tag -width "--recipient-key"

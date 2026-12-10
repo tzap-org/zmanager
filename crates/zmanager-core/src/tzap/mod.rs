@@ -9,6 +9,7 @@ mod extract;
 mod listing;
 pub(crate) mod metadata;
 mod open;
+mod repair;
 mod verification;
 mod write;
 mod x509;
@@ -18,8 +19,8 @@ mod tests;
 
 pub use display::{TzapPublicDisplaySummary, TzapPublicSignatureStatus, inspect_tzap_public_footer_signature, summarize_tzap_public_display};
 pub use extract::{
-    TzapExtractKeySource, TzapExtractReport, TzapExtractRequest, TzapRestoreOptions, TzapRestorePolicy, copy_tzap_file_to_writer, copy_tzap_files_to_writer,
-    extract_tzap,
+    TzapExtractKeySource, TzapExtractReport, TzapExtractRequest, TzapRestoreOptions, TzapRestorePolicy, TzapSalvageReport, copy_tzap_file_to_writer,
+    copy_tzap_files_to_writer, extract_tzap, salvage_tzap_extract,
 };
 pub(crate) use extract::{TzapSelectedEntry, TzapSelectedExtractRequest, extract_tzap_selected, extract_tzap_with_context};
 pub use listing::{
@@ -29,6 +30,7 @@ pub(crate) use listing::{list_tzap_index_with_optional_password, list_tzap_index
 pub(crate) use open::discover_tzap_input_volume_paths;
 pub use open::is_tzap_archive_path;
 pub use open::{TzapPublicMetadataSummary, TzapPublicVolumeSummary, has_existing_tzap_input_volume, summarize_tzap_public_metadata};
+pub use repair::{TzapFixedVolume, TzapRepairReport, TzapRepairRequest, repair_tzap_archive};
 pub use verification::{
     TzapArchiveSignatureCheck, TzapArchiveSignerDetails, TzapArchiveStatusCheck, TzapArchiveTimeCheck, TzapArchiveTrustCheck, TzapArchiveVerification,
     TzapArchiveVerificationOutcome, verify_tzap_archive_public_no_key, verify_tzap_archive_public_no_key_with_signer_predicate,
@@ -54,6 +56,8 @@ pub enum TzapError {
     Format(FormatError),
     /// X.509 `RootAuth` signing or verification failed.
     X509RootAuth(String),
+    /// Repair output could not be staged, validated, or published.
+    Repair(String),
     /// X.509 recipient key wrapping failed.
     KeyWrap(String),
     /// Extraction safety rejected an entry.
@@ -72,7 +76,7 @@ impl fmt::Display for TzapError {
             Self::Plan(source) => write!(f, "{source}"),
             Self::Io { path, source } => write!(f, "I/O failed for {}: {source}", path.display()),
             Self::Format(source) => write!(f, "{source}"),
-            Self::X509RootAuth(message) | Self::KeyWrap(message) => write!(f, "{message}"),
+            Self::X509RootAuth(message) | Self::KeyWrap(message) | Self::Repair(message) => write!(f, "{message}"),
             Self::Safety(source) => write!(f, "extraction safety rejected entry: {source}"),
             Self::PasswordRequired => write!(f, "tzap password required"),
             Self::RecipientKeyRequired => write!(f, "tzap recipient private key required"),
@@ -88,7 +92,7 @@ impl std::error::Error for TzapError {
             Self::Io { source, .. } => Some(source),
             Self::Format(source) => Some(source),
             Self::Safety(source) => Some(source),
-            Self::X509RootAuth(_) | Self::KeyWrap(_) | Self::PasswordRequired | Self::RecipientKeyRequired | Self::Cancelled => None,
+            Self::X509RootAuth(_) | Self::KeyWrap(_) | Self::Repair(_) | Self::PasswordRequired | Self::RecipientKeyRequired | Self::Cancelled => None,
         }
     }
 }

@@ -278,6 +278,57 @@ pub(crate) fn open_tzap_archive_with_key_options_multi(
     open_tzap_archive_cancellable(archive, password, recipient_private_key, recipient_private_key_bytes_list, None)
 }
 
+/// Opens an explicitly assembled candidate volume set. Repair uses this to
+/// verify staged fixed copies together with untouched source volumes before
+/// publishing any output.
+pub(crate) fn open_tzap_archive_from_paths(
+    paths: &[PathBuf],
+    password: Option<&str>,
+    recipient_private_key: Option<&Path>,
+    recipient_private_key_bytes_list: Option<&[Vec<u8>]>,
+) -> Result<OpenedArchive, TzapError> {
+    let first_volume = paths.first().ok_or_else(|| io_error(Path::new("."), io::ErrorKind::NotFound, "no TZAP candidate volumes supplied"))?;
+    let kdf_params = read_kdf_params_from_path(first_volume)?;
+    let volume_files = paths
+        .iter()
+        .map(|path| File::open(path).map(|file| CancellableVolume { file, cancellation: None }).map_err(|source| TzapError::Io { path: path.clone(), source }))
+        .collect::<Result<Vec<_>, _>>()?;
+    if matches!(kdf_params, KdfParams::RecipientWrap { .. }) {
+        if password.is_some() {
+            return Err(TzapError::Format(FormatError::KeyMaterialMismatch));
+        }
+        if recipient_private_key.is_none() && recipient_private_key_bytes_list.is_none() {
+            return Err(TzapError::RecipientKeyRequired);
+        }
+        let lookup = match (recipient_private_key, recipient_private_key_bytes_list) {
+            (Some(path), None) => load_recipient_private_key_lookup(path)?,
+            (None, Some(bytes_list)) => load_recipient_private_key_lookup_from_bytes_list(bytes_list, "in-memory recipient key")?,
+            _ => return Err(TzapError::Format(FormatError::KeyMaterialMismatch)),
+        };
+        let mut stats = RecipientWrapOpenStats::default();
+        return open_seekable_archive_volumes_with_recipient_wrap_resolver_options(
+            volume_files,
+            |context| Ok(recipient_wrap_candidates_for_record(&context, &lookup, &mut stats)),
+            ReaderOptions::default(),
+        )
+        .map_err(|source| recipient_wrap_open_error(source, &stats));
+    }
+    if recipient_private_key.is_some() || recipient_private_key_bytes_list.is_some() {
+        return Err(TzapError::Format(FormatError::KeyMaterialMismatch));
+    }
+    let master_key = match (&kdf_params, password) {
+        (KdfParams::None, _) | (KdfParams::Raw, None | Some("")) => placeholder_master_key()?,
+        (KdfParams::Argon2id { .. }, Some(password)) => MasterKey::derive_from_passphrase(&kdf_params, password)?,
+        (KdfParams::Argon2id { .. }, None) => return Err(TzapError::PasswordRequired),
+        (KdfParams::Raw, Some(_)) => return Err(TzapError::Format(FormatError::KeyMaterialMismatch)),
+        (KdfParams::RecipientWrap { .. }, _) => unreachable!("recipient wrap handled above"),
+    };
+    if volume_files.len() == 1 {
+        return open_seekable_archive(volume_files.into_iter().next().expect("one candidate volume"), &master_key).map_err(Into::into);
+    }
+    open_seekable_archive_volumes(volume_files, &master_key).map_err(Into::into)
+}
+
 /// [`open_tzap_archive_with_key_options_multi`] whose archive reads fail once
 /// `cancellation` is cancelled; see [`CancellableVolume`].
 pub(crate) fn open_tzap_archive_cancellable(
@@ -501,7 +552,14 @@ pub(crate) fn read_tzap_crypto_header_bytes_from(file: &mut File, path: &Path) -
     Ok((volume_header, crypto_header_bytes))
 }
 
-fn read_kdf_params_from_path(path: &Path) -> Result<KdfParams, TzapError> {
+pub(super) fn read_kdf_params_from_path(path: &Path) -> Result<KdfParams, TzapError> {
+    match read_kdf_params_from_volume_header(path) {
+        Ok(kdf_params) => Ok(kdf_params),
+        Err(primary_error) => read_kdf_params_from_canonical_crypto_header(path).or(Err(primary_error)),
+    }
+}
+
+fn read_kdf_params_from_volume_header(path: &Path) -> Result<KdfParams, TzapError> {
     let (volume_header, crypto_header_bytes) = read_tzap_crypto_header_bytes(path)?;
     let fixed_bytes = crypto_header_bytes.get(..CRYPTO_HEADER_FIXED_LEN).ok_or(FormatError::InvalidLength {
         structure: "CryptoHeaderFixed",
@@ -513,6 +571,24 @@ fn read_kdf_params_from_path(path: &Path) -> Result<KdfParams, TzapError> {
         return Err(TzapError::Format(FormatError::InvalidArchive("VolumeHeader and CryptoHeader stripe_width differ")));
     }
     let crypto_header = CryptoHeader::parse(&crypto_header_bytes, volume_header.crypto_header_length)?;
+    Ok(crypto_header.kdf_params)
+}
+
+/// Reads KDF parameters from the fixed canonical crypto-header offset when a
+/// damaged VolumeHeader cannot provide its offset or length. The TZAP reader
+/// still authenticates/reconstructs the physical header when opening volumes.
+fn read_kdf_params_from_canonical_crypto_header(path: &Path) -> Result<KdfParams, TzapError> {
+    let mut file = File::open(path).map_err(|source| TzapError::Io { path: path.to_path_buf(), source })?;
+    file.seek(SeekFrom::Start(VOLUME_HEADER_LEN as u64)).map_err(|source| TzapError::Io { path: path.to_path_buf(), source })?;
+    let mut fixed_bytes = [0u8; CRYPTO_HEADER_FIXED_LEN];
+    file.read_exact(&mut fixed_bytes).map_err(|source| TzapError::Io { path: path.to_path_buf(), source })?;
+    let crypto_header_length = u32::from_le_bytes(fixed_bytes[4..8].try_into().expect("fixed-size slice"));
+    CryptoHeaderFixed::parse(&fixed_bytes, crypto_header_length)?;
+
+    file.seek(SeekFrom::Start(VOLUME_HEADER_LEN as u64)).map_err(|source| TzapError::Io { path: path.to_path_buf(), source })?;
+    let mut crypto_header_bytes = vec![0u8; crypto_header_length as usize];
+    file.read_exact(&mut crypto_header_bytes).map_err(|source| TzapError::Io { path: path.to_path_buf(), source })?;
+    let crypto_header = CryptoHeader::parse(&crypto_header_bytes, crypto_header_length)?;
     Ok(crypto_header.kdf_params)
 }
 

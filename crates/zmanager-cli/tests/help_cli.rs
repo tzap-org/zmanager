@@ -28,7 +28,7 @@ const CI_WINDOWS_PS1: &str = include_str!("../../../scripts/ci-windows.ps1");
 const HOMEBREW_TEMPLATE: &str = include_str!("../../../packaging/homebrew/zmanager.rb.template");
 const WINGET_INSTALLER_TEMPLATE: &str = include_str!("../../../packaging/winget/TzapOrg.ZManagerCLI.installer.yaml.template");
 const WINGET_LOCALE_TEMPLATE: &str = include_str!("../../../packaging/winget/TzapOrg.ZManagerCLI.locale.en-US.yaml.template");
-const PUBLIC_COMMANDS: &[&str] = &["create", "extract", "list", "test", "plan", "formats", "doctor", "completions", "help"];
+const PUBLIC_COMMANDS: &[&str] = &["create", "extract", "list", "test", "repair", "plan", "formats", "doctor", "completions", "help"];
 const LEGACY_COMMANDS: &[&str] = &[
     "job-zip-create",
     "job-source-fast",
@@ -111,10 +111,12 @@ const EXTRACT_FLAGS: &[&str] = &[
     "--exclude <glob>",
     "--to-stdout",
     "--extract-nested",
+    "--salvage",
     "--password-stdin",
     "--recipient-key <file>",
     "--restore <content|portable|same-os|system>",
     "--allow-degraded",
+    "--salvage",
 ];
 
 const LIST_FLAGS: &[&str] = &["-l, --long", "--name-only", "--tree", "-i, --include <glob>", "--exclude <glob>", "--password-stdin", "--recipient-key <file>"];
@@ -168,6 +170,16 @@ const LIST_HELP_NEEDLES: &[&str] = &["List archive contents", "zm list <archive>
 const TEST_HELP_NEEDLES: &[&str] =
     &["Verify archive readability", "zm test <archive>", "--include <glob>", "--public-no-key", "--json", FILTER_GLOB_NOTE, "printf '%s\\n'"];
 
+const REPAIR_HELP_NEEDLES: &[&str] = &[
+    "Repair recoverable damage in a TZAP archive",
+    "zm repair <archive.tzap>",
+    "--output <archive>",
+    "--recipient-key <file>",
+    "--json",
+    "complete standalone volume set",
+    "Repair never replaces inputs",
+];
+
 const PLAN_HELP_NEEDLES: &[&str] =
     &["Show what create would archive", "zm plan <paths...>", "--files-from <file|->", "--exclude-from <file>", FILTER_GLOB_NOTE, "zm plan project/"];
 
@@ -199,6 +211,7 @@ const COMMAND_HELP_CASES: &[(&str, &[&str])] = &[
     ("extract", EXTRACT_HELP_NEEDLES),
     ("list", LIST_HELP_NEEDLES),
     ("test", TEST_HELP_NEEDLES),
+    ("repair", REPAIR_HELP_NEEDLES),
     ("plan", PLAN_HELP_NEEDLES),
     ("formats", FORMATS_HELP_NEEDLES),
     ("doctor", DOCTOR_HELP_NEEDLES),
@@ -485,6 +498,8 @@ check import zm help tzap contact ""
 check --sidecar zm create --s
 check --signing-cert zm create --s
 check --json zm create --j
+check --json zm repair --j
+check repair zm help ""
 check --sidecar zm -cf archive.zip --s
 check --overwrite zm -xf archive.zip --o
 check tzap zm create --format ""
@@ -526,6 +541,10 @@ fn help_covers_public_flag_inventory() {
     assert_help_contains(&["extract", "--help"], EXTRACT_FLAGS);
     assert_help_contains(&["list", "--help"], LIST_FLAGS);
     assert_help_contains(&["test", "--help"], TEST_FLAGS);
+    assert_help_contains(
+        &["repair", "--help"],
+        &["-o, --output <archive>", "--password-stdin", "--recipient-key <file>", "--trusted-ca-cert <file>", "--trusted-system-roots", "--json"],
+    );
     assert_help_contains(&["plan", "--help"], PLAN_FLAGS);
 }
 
@@ -606,16 +625,16 @@ fn static_completion_files_capture_navigation_contract() {
 
     assert_contains(
         COMPLETION_BASH,
-        "local help_topics=\"create extract list test plan formats tzap sign verify contact share certs auth me cert device doctor completions\"",
+        "local help_topics=\"create extract list test repair plan formats tzap sign verify contact share certs auth me cert device doctor completions\"",
     );
     assert_contains(
         COMPLETION_FISH,
-        "set -l zm_help_topics create extract list test plan formats tzap sign verify contact share certs auth me cert device doctor completions",
+        "set -l zm_help_topics create extract list test repair plan formats tzap sign verify contact share certs auth me cert device doctor completions",
     );
     assert_contains(COMPLETION_ZSH, "help_topics=(");
     assert_contains(
         COMPLETION_POWERSHELL,
-        "$helpTopics = @(\"create\", \"extract\", \"list\", \"test\", \"plan\", \"formats\", \"tzap\", \"sign\", \"verify\", \"contact\", \"share\", \"certs\", \"auth\", \"me\", \"cert\", \"device\", \"doctor\", \"completions\")",
+        "$helpTopics = @(\"create\", \"extract\", \"list\", \"test\", \"repair\", \"plan\", \"formats\", \"tzap\", \"sign\", \"verify\", \"contact\", \"share\", \"certs\", \"auth\", \"me\", \"cert\", \"device\", \"doctor\", \"completions\")",
     );
 }
 
@@ -682,7 +701,7 @@ run_case list_files zm list ""
     let hosted_topics = if cfg!(feature = "tzap-online") { "auth me cert device " } else { "" };
     assert_contains(
         &stdout,
-        &format!("help_topics: create extract list test plan formats tzap sign verify contact share certs {hosted_topics}doctor completions\n"),
+        &format!("help_topics: create extract list test repair plan formats tzap sign verify contact share certs {hosted_topics}doctor completions\n"),
     );
     assert_contains(&stdout, "list_options: --help");
     assert_contains(&stdout, "--tree");
@@ -698,7 +717,7 @@ run_case list_files zm list ""
     assert_contains(&stdout, "list_files: archive.zip\n");
     assert_not_contains(
         &stdout,
-        "help_topics: create extract list test plan formats tzap sign verify contact share certs auth me cert device doctor completions help",
+        "help_topics: create extract list test repair plan formats tzap sign verify contact share certs auth me cert device doctor completions help",
     );
 }
 

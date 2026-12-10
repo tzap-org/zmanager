@@ -11,8 +11,8 @@ Register-ArgumentCompleter -Native -CommandName zm -ScriptBlock {
         $wordToComplete = ""
     }
 
-    $commands = @("create", "extract", "list", "test", "plan", "formats", "tzap", "auth", "doctor", "completions", "help")
-    $helpTopics = @("create", "extract", "list", "test", "plan", "formats", "tzap", "sign", "verify", "contact", "share", "certs", "auth", "me", "cert", "device", "doctor", "completions")
+    $commands = @("create", "extract", "list", "test", "repair", "plan", "formats", "tzap", "auth", "doctor", "completions", "help")
+    $helpTopics = @("create", "extract", "list", "test", "repair", "plan", "formats", "tzap", "sign", "verify", "contact", "share", "certs", "auth", "me", "cert", "device", "doctor", "completions")
     $shellValues = @("bash", "zsh", "fish", "powershell")
     $formatValues = @("zip", "tar.zst", "tzap", "aar", "7z", "tgz")
     $colorValues = @("auto", "always", "never")
@@ -55,7 +55,7 @@ Register-ArgumentCompleter -Native -CommandName zm -ScriptBlock {
         "-h", "--help", "-C", "-d", "--directory", "--here", "--overwrite",
         "-i", "--include", "--exclude", "--strip-components", "--to-stdout",
         "--extract-nested", "--password-stdin", "--recipient-key", "--restore",
-        "--allow-degraded"
+        "--allow-degraded", "--salvage"
     )
     $listOptions = @(
         "-h", "--help", "-f", "--file", "-l", "--long", "--name-only",
@@ -65,6 +65,10 @@ Register-ArgumentCompleter -Native -CommandName zm -ScriptBlock {
         "-h", "--help", "-f", "--file", "-i", "--include", "--exclude",
         "--password-stdin", "--recipient-key", "--public-no-key", "--trusted-ca-cert",
         "--trusted-system-roots", "--json"
+    )
+    $repairOptions = @(
+        "-h", "--help", "-o", "--output", "--password-stdin", "--recipient-key",
+        "--trusted-ca-cert", "--trusted-system-roots", "--json"
     )
     $planOptions = @(
         "-h", "--help", "--format", "-C", "--directory", "-@",
@@ -77,6 +81,7 @@ Register-ArgumentCompleter -Native -CommandName zm -ScriptBlock {
         extract = $extractOptions
         list = $listOptions
         test = $testOptions
+        repair = $repairOptions
         plan = $planOptions
         login = $authVerbOptions
         callback = $authVerbOptions

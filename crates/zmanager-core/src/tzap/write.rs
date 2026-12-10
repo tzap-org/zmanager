@@ -999,6 +999,7 @@ fn tzap_archive_write_error(error: TzapError) -> ArchiveWriteError {
         TzapError::Cancelled => ArchiveWriteError::Cancelled,
         TzapError::Plan(_)
         | TzapError::X509RootAuth(_)
+        | TzapError::Repair(_)
         | TzapError::KeyWrap(_)
         | TzapError::Safety(_)
         | TzapError::PasswordRequired

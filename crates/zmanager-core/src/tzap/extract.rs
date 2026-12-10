@@ -36,6 +36,15 @@ pub struct TzapExtractReport {
     pub operation_outcome: OperationOutcome,
 }
 
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct TzapSalvageReport {
+    pub restored_requested_entries: usize,
+    pub restored_entries: usize,
+    pub skipped_entries: usize,
+    pub failed: bool,
+    pub warnings: Vec<String>,
+}
+
 impl TzapExtractReport {
     fn update_operation_outcome(&mut self) {
         let has_non_planning_warning = self.warnings.iter().any(|warning| !super::metadata::is_planned_metadata_skip_warning(warning));
@@ -167,6 +176,51 @@ pub struct TzapExtractRequest<'a, 'context> {
     pub overwrite_resolver: Option<&'a mut dyn OverwriteResolver>,
     /// Job context for cancellation and progress reporting.
     pub context: Option<&'a mut JobContext<'context>>,
+}
+
+/// Extracts salvageable TZAP files beyond the archive's volume-loss tolerance.
+/// This opt-in path delegates path validation and atomic file publication to
+/// TZAP's safe salvage extractor. It intentionally supports passphrases only.
+pub fn salvage_tzap_extract(
+    archive: impl AsRef<Path>,
+    destination: impl AsRef<Path>,
+    password: Option<&str>,
+    restore_options: TzapRestoreOptions,
+) -> Result<TzapSalvageReport, TzapError> {
+    use tzap_core::reader::{SalvageArchive, SeekableArchiveKey, SeekableVolumeInputs};
+
+    let archive_path = archive.as_ref();
+    let volume_paths = super::open::discover_tzap_input_volume_paths(archive_path);
+    let files = volume_paths
+        .iter()
+        .map(|path| std::fs::File::open(path).map_err(|source| TzapError::Io { path: path.clone(), source }))
+        .collect::<Result<Vec<_>, _>>()?;
+    if files.is_empty() {
+        return Err(TzapError::Io { path: archive_path.to_path_buf(), source: io::Error::new(io::ErrorKind::NotFound, "no TZAP input volumes found") });
+    }
+    let first_volume = volume_paths.first().expect("non-empty volume list checked above");
+    match super::open::read_kdf_params_from_path(first_volume)? {
+        tzap_core::KdfParams::Argon2id { .. } if password.is_none() => return Err(TzapError::PasswordRequired),
+        tzap_core::KdfParams::RecipientWrap { .. } => return Err(TzapError::RecipientKeyRequired),
+        _ => {}
+    }
+    let key = password.map_or(SeekableArchiveKey::Unencrypted, SeekableArchiveKey::Passphrase);
+    let opened = SalvageArchive::open_with_key(SeekableVolumeInputs::from_discovery(files), key, tzap_core::ReaderOptions::default())
+        .map_err(|error| TzapError::Repair(format!("salvage open failed: {}; {}", error, error.cause)))?;
+    let destination = destination.as_ref();
+    crate::safety::prepare_destination_root(destination).map_err(|source| TzapError::Io { path: destination.to_path_buf(), source })?;
+    let report = opened.extract_to(destination, &[], restore_options.core_options(false)).map_err(|error| TzapError::Repair(error.to_string()))?;
+    let restored_entries = report.extraction.restored.len();
+    let skipped_entries = report.extraction.entry_outcomes.len().saturating_sub(restored_entries);
+    let warnings =
+        report.extraction.entry_outcomes.iter().filter_map(|outcome| outcome.format_error.map(|error| format!("{}: {error}", outcome.archive_path))).collect();
+    Ok(TzapSalvageReport {
+        restored_requested_entries: report.restored_requested_entries,
+        restored_entries,
+        skipped_entries,
+        failed: report.extraction.operation_outcome == tzap_core::OperationOutcome::Failed,
+        warnings,
+    })
 }
 
 /// Extracts a `.tzap` archive to a destination directory.

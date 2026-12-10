@@ -832,7 +832,7 @@ fn classify_x509_trust_anchor_against(
     TzapX509TrustAnchor::Untrusted
 }
 
-fn verify_opened_x509_root_auth(opened: &OpenedArchive, trust: &TzapX509TrustOptions) -> Result<TzapX509VerificationReport, TzapError> {
+pub(super) fn verify_opened_x509_root_auth(opened: &OpenedArchive, trust: &TzapX509TrustOptions) -> Result<TzapX509VerificationReport, TzapError> {
     let trusted_roots_der = load_x509_trusted_roots(trust)?;
     let mut report = None;
     let mut trust_anchor = TzapX509TrustAnchor::Untrusted;

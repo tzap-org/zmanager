@@ -1,7 +1,7 @@
 # fish completion for zm
 
-set -l zm_commands create extract list test plan formats tzap auth doctor completions help
-set -l zm_help_topics create extract list test plan formats tzap sign verify contact share certs auth me cert device doctor completions
+set -l zm_commands create extract list test repair plan formats tzap auth doctor completions help
+set -l zm_help_topics create extract list test repair plan formats tzap sign verify contact share certs auth me cert device doctor completions
 set -l zm_tzap_commands sign verify contact share certs
 set -l zm_auth_commands login callback status forget account me cert device
 set -l zm_cert_commands enroll renew revoke
@@ -9,8 +9,8 @@ set -l zm_device_commands retire revoke
 set -l zm_contact_commands keygen export import list remove
 set -l zm_completion_shells bash zsh fish powershell
 if not string match -q '*(full*' -- (command zm --version 2>/dev/null)
-    set zm_commands create extract list test plan formats tzap doctor completions help
-    set zm_help_topics create extract list test plan formats tzap sign verify contact share certs doctor completions
+    set zm_commands create extract list test repair plan formats tzap doctor completions help
+    set zm_help_topics create extract list test repair plan formats tzap sign verify contact share certs doctor completions
 end
 
 complete -c zm -f
@@ -35,6 +35,7 @@ complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a create -d "C
 complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a extract -d "Extract an archive"
 complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a list -d "List archive contents"
 complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a test -d "Test archive readability"
+complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a repair -d "Write verified fixed TZAP volume copies"
 complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a plan -d "Show planned archive entries"
 complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a formats -d "Show supported formats"
 complete -c zm -n "not __fish_seen_subcommand_from $zm_commands" -a tzap -d "Sign, verify, and share TZAP documents"
@@ -105,6 +106,7 @@ complete -c zm -n "__fish_seen_subcommand_from extract" -l password-stdin -d "Re
 complete -c zm -n "__fish_seen_subcommand_from extract" -l recipient-key -r -d "Open TZAP RecipientWrap archives with a private key"
 complete -c zm -n "__fish_seen_subcommand_from extract" -l restore -xa "content portable same-os system" -d "TZAP metadata restore policy"
 complete -c zm -n "__fish_seen_subcommand_from extract" -l allow-degraded -d "Permit unsupported requested TZAP metadata to be skipped"
+complete -c zm -n "__fish_seen_subcommand_from extract" -l salvage -d "Recover independently readable TZAP files beyond volume-loss tolerance"
 
 complete -c zm -n "__fish_seen_subcommand_from list" -s h -l help -d "Show help"
 complete -c zm -n "__fish_seen_subcommand_from list" -s f -l file -r -d "Archive file path"
@@ -127,6 +129,14 @@ complete -c zm -n "__fish_seen_subcommand_from test" -l public-no-key -d "Verify
 complete -c zm -n "__fish_seen_subcommand_from test" -l trusted-ca-cert -r -d "Trusted CA certificate for TZAP X.509 RootAuth"
 complete -c zm -n "__fish_seen_subcommand_from test" -l trusted-system-roots -d "Use system trust roots for TZAP X.509 RootAuth"
 complete -c zm -n "__fish_seen_subcommand_from test" -l json -d "Emit machine-readable JSON"
+
+complete -c zm -n "__fish_seen_subcommand_from repair" -s h -l help -d "Show help"
+complete -c zm -n "__fish_seen_subcommand_from repair" -s o -l output -r -d "Fixed output base"
+complete -c zm -n "__fish_seen_subcommand_from repair" -l password-stdin -d "Read one password line from stdin"
+complete -c zm -n "__fish_seen_subcommand_from repair" -l recipient-key -r -d "Open TZAP RecipientWrap archives with a private key"
+complete -c zm -n "__fish_seen_subcommand_from repair" -l trusted-ca-cert -r -d "Trusted CA certificate for TZAP X.509 RootAuth"
+complete -c zm -n "__fish_seen_subcommand_from repair" -l trusted-system-roots -d "Use system trust roots for TZAP X.509 RootAuth"
+complete -c zm -n "__fish_seen_subcommand_from repair" -l json -d "Emit machine-readable JSON"
 
 complete -c zm -n "__fish_seen_subcommand_from plan" -s h -l help -d "Show help"
 complete -c zm -n "__fish_seen_subcommand_from plan" -l format -xa "zip tar.zst tzap aar 7z tgz" -d "Plan for a specific archive format"

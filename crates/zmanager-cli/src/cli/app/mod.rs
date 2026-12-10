@@ -6,6 +6,7 @@ use crate::cli::format::{
 };
 use crate::cli::open::{list_command, list_command_from_expanded, plan_command, test_command, test_command_from_expanded};
 use crate::cli::options::{GlobalOptions, parse_global_option, parse_output_mode};
+use crate::cli::repair::repair_command;
 #[cfg(feature = "tzap-online")]
 use crate::cli::tzap::auth_command;
 use crate::cli::tzap::tzap_command;
@@ -95,6 +96,7 @@ fn run_with_args(mut raw_args: Vec<String>) -> ExitCode {
         "extract" | "x" => extract_command(&raw_args[1..], global),
         "list" | "ls" => list_command(&raw_args[1..], global),
         "test" => test_command(&raw_args[1..], global),
+        "repair" | "r" => repair_command(&raw_args[1..], global),
         "plan" => plan_command(&raw_args[1..], global),
         "--help" | "-h" => {
             if raw_args.len() > 1 {
@@ -462,6 +464,7 @@ pub(crate) struct ExtractRequest {
     pub(crate) recipient_key: Option<PathBuf>,
     pub(crate) tzap_restore_policy: zmanager_core::engine::TzapRestorePolicy,
     pub(crate) tzap_allow_degraded: bool,
+    pub(crate) salvage: bool,
 }
 
 #[derive(Debug, Clone, Default)]

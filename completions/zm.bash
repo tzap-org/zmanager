@@ -12,22 +12,23 @@ _zm()
         prev=""
     fi
 
-    local commands="create extract list test plan formats tzap auth doctor completions help"
-    local help_topics="create extract list test plan formats tzap sign verify contact share certs auth me cert device doctor completions"
+    local commands="create extract list test repair plan formats tzap auth doctor completions help"
+    local help_topics="create extract list test repair plan formats tzap sign verify contact share certs auth me cert device doctor completions"
     local tzap_commands="sign verify contact share certs"
     local auth_commands="login callback status forget account me cert device"
     local cert_commands="enroll renew revoke"
     local device_commands="retire revoke"
     local contact_commands="keygen export import list remove"
     if [[ "$(command zm --version 2>/dev/null)" != *"(full"* ]]; then
-        commands="create extract list test plan formats tzap doctor completions help"
-        help_topics="create extract list test plan formats tzap sign verify contact share certs doctor completions"
+        commands="create extract list test repair plan formats tzap doctor completions help"
+        help_topics="create extract list test repair plan formats tzap sign verify contact share certs doctor completions"
     fi
     local global_opts="-h --help -V --version -q --quiet -v --verbose --json --color --no-color --progress --no-progress --no-password-prompt -c --create -x --extract -t --list -T --test -f --file"
     local create_opts="-h --help -r --recursive -C --directory -@ --files-from --null --clean --no-ignore --hidden --no-hidden -i --include --exclude --exclude-from --format --method --level -0 -1 -2 -3 -4 -5 -6 -7 -8 -9 --store --solid --no-solid --volume-size --recipient-cert --signing-cert --signing-private-key --signing-chain --signing-identity -j --junk-paths -y --preserve-symlinks --follow-symlinks --preserve-metadata -X --no-metadata -f --file --force --dry-run -T --test-after --encrypt --password-stdin"
-    local extract_opts="-h --help -C -d --directory --here --overwrite -i --include --exclude --strip-components --to-stdout --extract-nested --password-stdin --recipient-key --restore --allow-degraded"
+    local extract_opts="-h --help -C -d --directory --here --overwrite -i --include --exclude --strip-components --to-stdout --extract-nested --password-stdin --recipient-key --restore --allow-degraded --salvage"
     local list_opts="-h --help -f --file -l --long --name-only --tree -i --include --exclude --password-stdin --recipient-key --json"
     local test_opts="-h --help -f --file -i --include --exclude --password-stdin --recipient-key --public-no-key --trusted-ca-cert --trusted-system-roots --json"
+    local repair_opts="-h --help -o --output --password-stdin --recipient-key --trusted-ca-cert --trusted-system-roots --json"
     local plan_opts="-h --help --format -C --directory -@ --files-from --null --clean --no-ignore -i --include --exclude --exclude-from --json"
     local auth_opts="-h --help --print-url --state-dir --account-key --auth-base-url --account-base-url --client-id --redirect-uri --provider --org-id --state --callback-url --handoff-code --relay-body --json"
     local identity_opts="-h --help --state-dir --account-key --json"
@@ -56,7 +57,7 @@ _zm()
     subsubcommand=""
     for word in "${words[@]:1:cword-1}"; do
         case "$word" in
-            create|extract|list|test|plan|formats|tzap|auth|doctor|completions|help)
+            create|extract|list|test|repair|plan|formats|tzap|auth|doctor|completions|help)
                 command="$word"
                 break
                 ;;
@@ -153,6 +154,7 @@ _zm()
                     extract) COMPREPLY=($(compgen -W "$extract_opts" -- "$cur")) ;;
                     list) COMPREPLY=($(compgen -W "$list_opts" -- "$cur")) ;;
                     test) COMPREPLY=($(compgen -W "$test_opts" -- "$cur")) ;;
+                    repair) COMPREPLY=($(compgen -W "$repair_opts" -- "$cur")) ;;
                     plan) COMPREPLY=($(compgen -W "$plan_opts" -- "$cur")) ;;
                     formats|doctor) COMPREPLY=($(compgen -W "-h --help --json" -- "$cur")) ;;
                     completions) COMPREPLY=($(compgen -W "-h --help" -- "$cur")) ;;

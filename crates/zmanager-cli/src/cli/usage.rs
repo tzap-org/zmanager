@@ -40,6 +40,7 @@ Commands:
   extract <archive> [-C dir]     Extract an archive
   list <archive>                 List archive contents
   test <archive>                 Test archive readability
+  repair <archive>               Write verified fixed TZAP volume copies
   plan <paths...>                Show planned archive entries
   formats                        Show supported formats
   tzap <command>                 Sign, verify, and share TZAP documents
@@ -209,6 +210,8 @@ Selection and output:
                                   TZAP metadata restore policy; default is portable
       --allow-degraded           Permit unsupported requested TZAP metadata to be
                                   skipped with diagnostics
+      --salvage                  Recover independently readable TZAP files beyond
+                                  the archive's volume-loss tolerance
   Glob patterns match archive paths. Quote patterns so the shell does not
   expand them first. Use dir/** for a whole tree; * can match /.
 
@@ -714,6 +717,7 @@ fn command_help(command: &str) -> Option<&'static str> {
         "extract" | "x" => Some(EXTRACT_HELP),
         "list" | "ls" => Some(LIST_HELP),
         "test" => Some(TEST_HELP),
+        "repair" | "r" => Some(crate::cli::repair::REPAIR_HELP),
         "plan" => Some(PLAN_HELP),
         "formats" => Some(FORMATS_HELP),
         "tzap" => Some(TZAP_MENU_HELP),

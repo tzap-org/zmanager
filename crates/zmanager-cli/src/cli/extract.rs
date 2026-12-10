@@ -99,6 +99,10 @@ pub(crate) fn parse_extract_request(args: &[String], global: &mut GlobalOptions,
                 request.tzap_allow_degraded = true;
                 index += 1;
             }
+            "--salvage" => {
+                request.salvage = true;
+                index += 1;
+            }
             _ if arg.starts_with('-') => return Err(format!("unknown extract option: {arg}")),
             _ => {
                 positional.push(arg.clone());
@@ -158,6 +162,36 @@ fn run_extract_request(request: ExtractRequest, global: &GlobalOptions) -> ExitC
         Ok(password) => password,
         Err(code) => return code,
     };
+    if request.salvage {
+        if !zmanager_core::engine::is_tzap_archive_path(&request.archive) {
+            return usage_failure(global, format_args!("extract --salvage is supported for TZAP archives only"));
+        }
+        if request.recipient_key.is_some()
+            || request.to_stdout
+            || request.extract_nested
+            || request.strip_components != 0
+            || !request.include.is_empty()
+            || !request.exclude.is_empty()
+            || request.overwrite.is_some()
+            || request.tzap_restore_policy != zmanager_core::engine::TzapRestorePolicy::Portable
+            || request.tzap_allow_degraded
+        {
+            return usage_failure(
+                global,
+                format_args!(
+                    "extract --salvage currently supports all files, portable metadata, and refusing existing destinations; remove unsupported extraction options"
+                ),
+            );
+        }
+        return run_tzap_salvage(
+            &request.archive,
+            &destination,
+            password.as_deref(),
+            zmanager_core::engine::TzapRestoreOptions::default(),
+            !request.password_stdin && !global.json,
+            global,
+        );
+    }
     run_engine_extract(
         request.archive,
         destination,
@@ -172,6 +206,56 @@ fn run_extract_request(request: ExtractRequest, global: &GlobalOptions) -> ExitC
         !request.password_stdin,
         global,
     )
+}
+
+fn run_tzap_salvage(
+    archive: &str,
+    destination: &Path,
+    password: Option<&str>,
+    restore_options: zmanager_core::engine::TzapRestoreOptions,
+    allow_prompt: bool,
+    global: &GlobalOptions,
+) -> ExitCode {
+    match zmanager_core::engine::tzap::salvage_tzap_extract(archive, destination, password, restore_options.into()) {
+        Ok(report) => {
+            let restored = report.restored_entries;
+            let skipped = report.skipped_entries;
+            if global.json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "ok": !report.failed,
+                        "salvage": true,
+                        "restored_requested_entries": report.restored_requested_entries,
+                        "restored_entries": restored,
+                        "skipped_entries": skipped,
+                        "warnings": report.warnings,
+                    })
+                );
+            } else {
+                println!("salvage restored {restored} entr{}; skipped {skipped}", if restored == 1 { "y" } else { "ies" });
+                for warning in report.warnings {
+                    print_error_line(global, format_args!("salvage warning: {warning}"));
+                }
+            }
+            if report.failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+        }
+        Err(error) if allow_prompt && matches!(error, zmanager_core::engine::tzap::TzapError::PasswordRequired) => retry_password_required(
+            global,
+            "salvage failed: ",
+            Some("Archive password: "),
+            |message| print_error_line(global, format_args!("{message}")),
+            |password| run_tzap_salvage(archive, destination, Some(password.expose_secret()), restore_options, false, global),
+        ),
+        Err(error) => {
+            if global.json {
+                println!("{}", serde_json::json!({"ok": false, "salvage": true, "error": error.to_string()}));
+            } else {
+                print_error_line(global, format_args!("salvage failed: {error}"));
+            }
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
