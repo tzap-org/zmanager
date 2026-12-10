@@ -682,6 +682,8 @@ pub(crate) const COMPLETION_BASH_SCRIPT: &str = include_str!("../../completions/
 pub(crate) const COMPLETION_ZSH_SCRIPT: &str = include_str!("../../completions/_zm");
 pub(crate) const COMPLETION_FISH_SCRIPT: &str = include_str!("../../completions/zm.fish");
 pub(crate) const COMPLETION_POWERSHELL_SCRIPT: &str = include_str!("../../completions/zm.ps1");
+pub(crate) const TZAP_SURVIVING_VOLUME_HINT: &str = "Select a known surviving volume and retry.";
+
 pub(crate) fn wants_help(args: &[String]) -> bool {
     args.iter().take_while(|arg| arg.as_str() != "--").any(|arg| matches!(arg.as_str(), "-h" | "--help"))
 }

@@ -257,7 +257,8 @@ fn run_tzap_salvage(
             let kind = error.recovery_kind();
             let mut message = error.to_string();
             if kind == RecoveryErrorKind::UnidentifiedPrimary {
-                message.push_str(". Select a known surviving volume and retry salvage.");
+                message.push_str(". ");
+                message.push_str(crate::cli::usage::TZAP_SURVIVING_VOLUME_HINT);
             }
             if global.json {
                 println!("{}", serde_json::json!({"ok": false, "salvage": true, "error": message}));

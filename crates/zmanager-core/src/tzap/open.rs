@@ -17,7 +17,8 @@ use std::sync::Arc;
 use tzap_core::format::{AeadAlgo, CRYPTO_HEADER_FIXED_LEN, CompressionAlgo, FecAlgo, FormatError, KdfAlgo, VOLUME_HEADER_LEN};
 use tzap_core::reader::{SeekableArchiveKey, SeekableVolumeInputs};
 use tzap_core::volume_file::{
-    TZAP_EXTENSION, TZAP_EXTENSION_SUFFIX, discover_sibling_volume_paths, multi_volume_base_name, parse_volume_file_name, volume_output_path,
+    TZAP_EXTENSION, TZAP_EXTENSION_SUFFIX, discover_numbered_volume_set, discover_sibling_volume_paths, multi_volume_base_name, parse_volume_file_name,
+    volume_output_path,
 };
 use tzap_core::wire::{CryptoHeader, CryptoHeaderFixed, VolumeHeader};
 use tzap_core::{
@@ -186,11 +187,10 @@ pub fn inspect_tzap_salvage(archive_path: impl AsRef<Path>) -> SalvageEligibilit
 
 /// Anchors salvage discovery to the selected volume when it is present.
 pub(super) fn tzap_salvage_input_paths(archive_path: &Path) -> Vec<PathBuf> {
-    let mut paths = discover_tzap_input_volume_paths(archive_path);
-    if let Some(index) = paths.iter().position(|path| path.file_name() == archive_path.file_name()) {
-        paths[..=index].rotate_right(1);
+    match discover_numbered_volume_set(archive_path) {
+        Ok(Some(discovered)) if !discovered.is_empty() => discovered.into_anchored_paths(),
+        _ => discover_tzap_input_volume_paths_without_numbered(archive_path),
     }
-    paths
 }
 
 /// Summarizes public metadata from an already-opened first volume.
@@ -450,12 +450,13 @@ impl ArchiveReadAt for CancellableVolume {
 }
 
 pub(crate) fn discover_tzap_input_volume_paths(archive_path: &Path) -> Vec<PathBuf> {
-    if let Some(volume_paths) = discover_tzap_sibling_volume_paths(archive_path)
-        && !volume_paths.is_empty()
-    {
-        return volume_paths;
+    match discover_numbered_volume_set(archive_path) {
+        Ok(Some(discovered)) if !discovered.is_empty() => discovered.into_parts().0,
+        _ => discover_tzap_input_volume_paths_without_numbered(archive_path),
     }
+}
 
+fn discover_tzap_input_volume_paths_without_numbered(archive_path: &Path) -> Vec<PathBuf> {
     if archive_path.exists() {
         return vec![archive_path.to_path_buf()];
     }
@@ -481,12 +482,6 @@ pub(crate) fn tzap_destination_path_from_volume_path(path: &Path) -> Option<Path
 
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     Some(parent.join(format!("{}{TZAP_EXTENSION_SUFFIX}", pattern.base)))
-}
-
-fn discover_tzap_sibling_volume_paths(path: &Path) -> Option<Vec<PathBuf>> {
-    let file_name = path.file_name()?.to_str()?;
-    let pattern = parse_volume_file_name(file_name)?;
-    Some(discover_tzap_volume_paths_by_base(archive_directory(path), &pattern.base))
 }
 
 fn discover_tzap_volume_paths_for_destination(destination: &Path) -> Vec<PathBuf> {
@@ -701,7 +696,7 @@ mod tests {
     }
 
     #[test]
-    fn discover_tzap_sibling_volume_paths_finds_bare_relative_siblings() {
+    fn discover_tzap_input_volume_paths_finds_bare_relative_siblings() {
         use std::time::{SystemTime, UNIX_EPOCH};
         let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let base = format!("zm_bare_sibling_{unique}");
@@ -716,9 +711,7 @@ mod tests {
 
         let _guard = Cleanup(vec![vol0.clone(), vol1.clone()]);
 
-        let discovered = super::discover_tzap_sibling_volume_paths(Path::new(&vol0_name));
-        assert!(discovered.is_some(), "failed to discover bare sibling volumes");
-        let volumes = discovered.unwrap();
+        let volumes = super::discover_tzap_input_volume_paths(Path::new(&vol0_name));
         assert_eq!(volumes, vec![std::path::PathBuf::from(".").join(&vol0_name), std::path::PathBuf::from(".").join(&vol1_name)]);
     }
 }

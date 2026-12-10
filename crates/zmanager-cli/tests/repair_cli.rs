@@ -41,6 +41,24 @@ fn repair_cli_rejects_extra_paths_and_non_tzap_inputs() {
 }
 
 #[test]
+fn repair_unidentified_selected_volume_explains_how_to_retry() {
+    let temp = TestDir::new("tzap-repair-reselect");
+    let selected = temp.path("set.vol000.tzap");
+    std::fs::write(&selected, b"truncated volume").unwrap();
+    std::fs::copy(basic_tzap_fixture(), temp.path("set.vol001.tzap")).unwrap();
+
+    let output = Command::new(zm_path()).arg("repair").arg(&selected).arg("--json").output().unwrap();
+    assert_failure("zm repair unidentified volume", &output);
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(response["can_salvage"], false);
+    assert!(response["action"].as_str().unwrap().contains("surviving volume"));
+
+    let output = Command::new(zm_path()).arg("repair").arg(selected).output().unwrap();
+    assert_failure("zm repair unidentified volume, human format", &output);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Select a known surviving volume"));
+}
+
+#[test]
 fn extract_salvage_restores_safe_files_and_reports_failures() {
     let temp = TestDir::new("tzap-salvage-cli");
     let source = temp.path("payload.txt");

@@ -84,15 +84,20 @@ pub(crate) fn repair_command(args: &[String], global: GlobalOptions) -> ExitCode
 fn report_repair_failure(request: &RepairRequest, error: &TzapError, global: &GlobalOptions) -> ExitCode {
     let kind = error.recovery_kind();
     let can_salvage = kind.offers_salvage(|| inspect_tzap_salvage(&request.archive));
+    let hint = (kind == RecoveryErrorKind::UnidentifiedPrimary).then_some(crate::cli::usage::TZAP_SURVIVING_VOLUME_HINT);
     if global.json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "ok": false, "error": "repair_failed", "message": error.to_string(), "can_salvage": can_salvage,
-            })
-        );
+        let mut response = serde_json::json!({
+            "ok": false, "error": "repair_failed", "message": error.to_string(), "can_salvage": can_salvage,
+        });
+        if let Some(hint) = hint {
+            response["action"] = serde_json::json!(hint);
+        }
+        println!("{response}");
     } else {
         print_error_line(global, format_args!("repair failed: {error}"));
+        if let Some(hint) = hint {
+            print_error_line(global, format_args!("{hint}"));
+        }
         if kind == RecoveryErrorKind::HeaderAuthentication {
             print_error_line(global, format_args!("Check the password. A volume header may also be damaged."));
         }
