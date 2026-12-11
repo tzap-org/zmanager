@@ -30,6 +30,7 @@ pub use ops::tzap::{
     tzap_device_retire_json, tzap_document_verify_json, tzap_recipient_key_generate_json, tzap_recipient_key_remove_json, tzap_share_create_json,
     tzapAuthCallback, tzapAuthLogin, tzapAuthStatus, tzapCertEnroll, tzapCertificateInventory, tzapDocumentSign, tzapDocumentVerify,
     tzapPublicMetadataDisplaySummary, tzapPublicMetadataSummary, verifyTzapX509, verifyTzapX509PublicNoKey,
+    tzapRecovery,
 };
 pub use types::{
     ArchiveEntry, ArchiveEntryKind, ArchiveFormat, ArchiveJobEvent, ArchiveJobEventKind, ArchiveJobKind, ArchiveJobStatus, ArchiveSessionCloseRequest,
@@ -42,5 +43,5 @@ pub use types::{
     SendFileResult, StartCreateRequest, StartExtractRequest, StartJobResult, StartReceiverRequest, TestArchiveRequest, TestArchiveResult, TransferDecisionKind,
     TransferFile, TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
     TzapCertificateInventoryRequest, TzapCertificateInventoryResult, TzapDocumentPayload, TzapDocumentSignRequest, TzapDocumentSignResult,
-    TzapDocumentVerifyRequest, TzapDocumentVerifyResult, ZmanagerGuiError,
+    TzapDocumentVerifyRequest, TzapDocumentVerifyResult, TzapRecoveryRequest, TzapRecoveryResult, ZmanagerGuiError,
 };

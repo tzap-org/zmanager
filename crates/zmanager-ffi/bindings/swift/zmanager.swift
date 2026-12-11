@@ -6204,6 +6204,202 @@ public func FfiConverterTypeTzapDocumentVerifyResult_lower(_ value: TzapDocument
     return FfiConverterTypeTzapDocumentVerifyResult.lower(value)
 }
 
+
+public struct TzapRecoveryRequest {
+    public var archivePath: String
+    public var password: String?
+    public var operation: String
+    public var outputPath: String?
+    public var destinationPath: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(archivePath: String, password: String?, operation: String, outputPath: String?, destinationPath: String?) {
+        self.archivePath = archivePath
+        self.password = password
+        self.operation = operation
+        self.outputPath = outputPath
+        self.destinationPath = destinationPath
+    }
+}
+
+#if compiler(>=6)
+extension TzapRecoveryRequest: Sendable {}
+#endif
+
+
+extension TzapRecoveryRequest: Equatable, Hashable {
+    public static func ==(lhs: TzapRecoveryRequest, rhs: TzapRecoveryRequest) -> Bool {
+        if lhs.archivePath != rhs.archivePath {
+            return false
+        }
+        if lhs.password != rhs.password {
+            return false
+        }
+        if lhs.operation != rhs.operation {
+            return false
+        }
+        if lhs.outputPath != rhs.outputPath {
+            return false
+        }
+        if lhs.destinationPath != rhs.destinationPath {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(archivePath)
+        hasher.combine(password)
+        hasher.combine(operation)
+        hasher.combine(outputPath)
+        hasher.combine(destinationPath)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTzapRecoveryRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TzapRecoveryRequest {
+        return
+            try TzapRecoveryRequest(
+                archivePath: FfiConverterString.read(from: &buf),
+                password: FfiConverterOptionString.read(from: &buf),
+                operation: FfiConverterString.read(from: &buf),
+                outputPath: FfiConverterOptionString.read(from: &buf),
+                destinationPath: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TzapRecoveryRequest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.archivePath, into: &buf)
+        FfiConverterOptionString.write(value.password, into: &buf)
+        FfiConverterString.write(value.operation, into: &buf)
+        FfiConverterOptionString.write(value.outputPath, into: &buf)
+        FfiConverterOptionString.write(value.destinationPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTzapRecoveryRequest_lift(_ buf: RustBuffer) throws -> TzapRecoveryRequest {
+    return try FfiConverterTypeTzapRecoveryRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTzapRecoveryRequest_lower(_ value: TzapRecoveryRequest) -> RustBuffer {
+    return FfiConverterTypeTzapRecoveryRequest.lower(value)
+}
+
+
+public struct TzapRecoveryResult {
+    public var outputPaths: [String]
+    public var restoredEntries: UInt64
+    public var skippedEntries: UInt64
+    public var alreadyClean: Bool
+    public var partial: Bool
+    public var warnings: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(outputPaths: [String], restoredEntries: UInt64, skippedEntries: UInt64, alreadyClean: Bool, partial: Bool, warnings: [String]) {
+        self.outputPaths = outputPaths
+        self.restoredEntries = restoredEntries
+        self.skippedEntries = skippedEntries
+        self.alreadyClean = alreadyClean
+        self.partial = partial
+        self.warnings = warnings
+    }
+}
+
+#if compiler(>=6)
+extension TzapRecoveryResult: Sendable {}
+#endif
+
+
+extension TzapRecoveryResult: Equatable, Hashable {
+    public static func ==(lhs: TzapRecoveryResult, rhs: TzapRecoveryResult) -> Bool {
+        if lhs.outputPaths != rhs.outputPaths {
+            return false
+        }
+        if lhs.restoredEntries != rhs.restoredEntries {
+            return false
+        }
+        if lhs.skippedEntries != rhs.skippedEntries {
+            return false
+        }
+        if lhs.alreadyClean != rhs.alreadyClean {
+            return false
+        }
+        if lhs.partial != rhs.partial {
+            return false
+        }
+        if lhs.warnings != rhs.warnings {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(outputPaths)
+        hasher.combine(restoredEntries)
+        hasher.combine(skippedEntries)
+        hasher.combine(alreadyClean)
+        hasher.combine(partial)
+        hasher.combine(warnings)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTzapRecoveryResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TzapRecoveryResult {
+        return
+            try TzapRecoveryResult(
+                outputPaths: FfiConverterSequenceString.read(from: &buf),
+                restoredEntries: FfiConverterUInt64.read(from: &buf),
+                skippedEntries: FfiConverterUInt64.read(from: &buf),
+                alreadyClean: FfiConverterBool.read(from: &buf),
+                partial: FfiConverterBool.read(from: &buf),
+                warnings: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TzapRecoveryResult, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.outputPaths, into: &buf)
+        FfiConverterUInt64.write(value.restoredEntries, into: &buf)
+        FfiConverterUInt64.write(value.skippedEntries, into: &buf)
+        FfiConverterBool.write(value.alreadyClean, into: &buf)
+        FfiConverterBool.write(value.partial, into: &buf)
+        FfiConverterSequenceString.write(value.warnings, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTzapRecoveryResult_lift(_ buf: RustBuffer) throws -> TzapRecoveryResult {
+    return try FfiConverterTypeTzapRecoveryResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTzapRecoveryResult_lower(_ value: TzapRecoveryResult) -> RustBuffer {
+    return FfiConverterTypeTzapRecoveryResult.lower(value)
+}
+
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
@@ -8438,6 +8634,13 @@ public func tzapPublicMetadataSummary(archivePath: String) -> String  {
     )
 })
 }
+public func tzapRecovery(request: TzapRecoveryRequest)throws  -> TzapRecoveryResult  {
+    return try  FfiConverterTypeTzapRecoveryResult_lift(try rustCallWithError(FfiConverterTypeZmanagerGuiError_lift) {
+    uniffi_zmanager_ffi_fn_func_tzaprecovery(
+        FfiConverterTypeTzapRecoveryRequest_lower(request),$0
+    )
+})
+}
 public func tzapAuthAccountUrlJson(requestJson: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_zmanager_ffi_fn_func_tzap_auth_account_url_json(
@@ -8711,6 +8914,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zmanager_ffi_checksum_func_tzappublicmetadatasummary() != 16201) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zmanager_ffi_checksum_func_tzaprecovery() != 63059) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zmanager_ffi_checksum_func_tzap_auth_account_url_json() != 57360) {

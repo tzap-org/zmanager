@@ -445,6 +445,25 @@ pub struct TzapDocumentVerifyResult {
     pub state: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TzapRecoveryRequest {
+    pub archive_path: String,
+    pub password: Option<String>,
+    pub operation: String,
+    pub output_path: Option<String>,
+    pub destination_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TzapRecoveryResult {
+    pub output_paths: Vec<String>,
+    pub restored_entries: u64,
+    pub skipped_entries: u64,
+    pub already_clean: bool,
+    pub partial: bool,
+    pub warnings: Vec<String>,
+}
+
 // Shared archive planning and job DTOs used by native desktop consumers.
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

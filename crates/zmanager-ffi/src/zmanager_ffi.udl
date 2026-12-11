@@ -75,6 +75,8 @@ namespace zmanager {
     TzapDocumentSignResult tzapDocumentSign(TzapDocumentSignRequest request);
     [Throws=ZmanagerGuiError]
     TzapDocumentVerifyResult tzapDocumentVerify(TzapDocumentVerifyRequest request);
+    [Throws=ZmanagerGuiError]
+    TzapRecoveryResult tzapRecovery(TzapRecoveryRequest request);
     string tzap_document_verify_json(string request_json);
     string tzap_recipient_key_generate_json(string request_json);
     string tzap_recipient_key_remove_json(string request_json);
@@ -495,6 +497,23 @@ dictionary TzapDocumentVerifyRequest {
 
 dictionary TzapDocumentVerifyResult {
     string state;
+};
+
+dictionary TzapRecoveryRequest {
+    string archive_path;
+    string? password;
+    string operation;
+    string? output_path;
+    string? destination_path;
+};
+
+dictionary TzapRecoveryResult {
+    sequence<string> output_paths;
+    u64 restored_entries;
+    u64 skipped_entries;
+    boolean already_clean;
+    boolean partial;
+    sequence<string> warnings;
 };
 
 [Error]

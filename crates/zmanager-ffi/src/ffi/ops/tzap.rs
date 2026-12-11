@@ -1,14 +1,66 @@
 //! TZAP service JSON passthrough endpoints.
 
-use crate::ffi::error::{existing_archive_path_or_tzap_error, map_tzap_error};
+use crate::ffi::error::{ERROR_INVALID_REQUEST, ERROR_UNSUPPORTED_FORMAT, bridge_error, existing_archive_path_or_tzap_error, map_tzap_error};
 #[cfg(test)]
 use crate::ffi::types::TzapDocumentPayload;
 use crate::ffi::types::{
     TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
     TzapCertificateInventoryRequest, TzapCertificateInventoryResult, TzapDocumentSignRequest, TzapDocumentSignResult, TzapDocumentVerifyRequest,
-    TzapDocumentVerifyResult, ZmanagerGuiError,
+    BridgeSeverity, TzapDocumentVerifyResult, TzapRecoveryRequest, TzapRecoveryResult, ZmanagerGuiError,
 };
 use crate::ffi::util::password_ref;
+use std::path::Path;
+
+#[allow(non_snake_case)]
+pub fn tzapRecovery(request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, ZmanagerGuiError> {
+    let archive_path = existing_archive_path_or_tzap_error(request.archive_path).map_err(map_tzap_error)?;
+    let archive = Path::new(&archive_path);
+    if !zmanager_core::engine::is_tzap_archive_path(archive) {
+        return Err(bridge_error(ERROR_UNSUPPORTED_FORMAT, "Archive recovery is available for TZAP archives.", None, BridgeSeverity::Warning, false));
+    }
+    let password = password_ref(&request.password);
+    match request.operation.as_str() {
+        "repair" => {
+            let output = request.output_path.filter(|path| !path.trim().is_empty() && !path.contains("://"))
+                .ok_or_else(|| invalid_recovery_request("Choose an app-controlled .tzap output path."))?;
+            if !Path::new(&output).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("tzap")) {
+                return Err(invalid_recovery_request("The repaired archive name must end in .tzap."));
+            }
+            let report = zmanager_core::engine::tzap::repair_tzap(zmanager_core::engine::tzap::TzapRepairRequest {
+                archive,
+                output: Some(Path::new(&output)),
+                password,
+                recipient_private_key: None,
+                recipient_private_key_bytes_list: None,
+                x509_trust: &zmanager_core::engine::tzap::TzapX509TrustOptions { include_official_tzap_root: true, ..Default::default() },
+            }).map_err(|error| map_tzap_error(error.to_string()))?;
+            let output_paths = report.fixed_volumes.into_iter().map(|volume| volume.path.to_string_lossy().into_owned()).collect::<Vec<_>>();
+            Ok(TzapRecoveryResult { restored_entries: output_paths.len() as u64, output_paths, skipped_entries: 0, already_clean: report.already_clean, partial: false, warnings: Vec::new() })
+        }
+        "salvage" => {
+            let destination = request.destination_path.filter(|path| !path.trim().is_empty() && !path.contains("://"))
+                .ok_or_else(|| invalid_recovery_request("Choose an app-controlled recovery folder."))?;
+            let report = zmanager_core::engine::tzap::salvage_tzap_extract(archive, &destination, password, Default::default())
+                .map_err(|error| map_tzap_error(error.to_string()))?;
+            if report.failed {
+                return Err(bridge_error("damaged_archive", "No readable files could be recovered.", None, BridgeSeverity::Warning, false));
+            }
+            Ok(TzapRecoveryResult {
+                output_paths: vec![destination],
+                restored_entries: report.restored_entries as u64,
+                skipped_entries: report.skipped_entries as u64,
+                already_clean: false,
+                partial: report.skipped_entries > 0 || !report.warnings.is_empty(),
+                warnings: report.warnings,
+            })
+        }
+        _ => Err(invalid_recovery_request("Recovery operation must be repair or salvage.")),
+    }
+}
+
+fn invalid_recovery_request(message: &str) -> ZmanagerGuiError {
+    bridge_error(ERROR_INVALID_REQUEST, message, None, BridgeSeverity::Warning, false)
+}
 
 /// Calls one of `zmanager_tzap_hosted::tzap_service`'s JSON-passthrough
 /// functions with `request`, parses its `{"ok": ...}` envelope, and returns

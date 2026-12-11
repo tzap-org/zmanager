@@ -827,6 +827,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is
 // rather `InterfaceTooLargeException`, caused by too many methods
@@ -917,6 +919,8 @@ fun uniffi_zmanager_ffi_checksum_func_tzapdocumentverify(
 fun uniffi_zmanager_ffi_checksum_func_tzappublicmetadatadisplaysummary(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzappublicmetadatasummary(
+): Short
+fun uniffi_zmanager_ffi_checksum_func_tzaprecovery(
 ): Short
 fun uniffi_zmanager_ffi_checksum_func_tzap_auth_account_url_json(
 ): Short
@@ -1078,6 +1082,8 @@ fun uniffi_zmanager_ffi_fn_func_tzapdocumentverify(`request`: RustBuffer.ByValue
 fun uniffi_zmanager_ffi_fn_func_tzappublicmetadatadisplaysummary(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_zmanager_ffi_fn_func_tzappublicmetadatasummary(`archivePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_zmanager_ffi_fn_func_tzaprecovery(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_zmanager_ffi_fn_func_tzap_auth_account_url_json(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
@@ -1357,6 +1363,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzappublicmetadatasummary() != 16201.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_zmanager_ffi_checksum_func_tzaprecovery() != 63059.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_zmanager_ffi_checksum_func_tzap_auth_account_url_json() != 57360.toShort()) {
@@ -4343,6 +4352,98 @@ public object FfiConverterTypeTzapDocumentVerifyResult: FfiConverterRustBuffer<T
 
 
 
+data class TzapRecoveryRequest (
+    var `archivePath`: kotlin.String,
+    var `password`: kotlin.String?,
+    var `operation`: kotlin.String,
+    var `outputPath`: kotlin.String?,
+    var `destinationPath`: kotlin.String?
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTzapRecoveryRequest: FfiConverterRustBuffer<TzapRecoveryRequest> {
+    override fun read(buf: ByteBuffer): TzapRecoveryRequest {
+        return TzapRecoveryRequest(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TzapRecoveryRequest) = (
+            FfiConverterString.allocationSize(value.`archivePath`) +
+            FfiConverterOptionalString.allocationSize(value.`password`) +
+            FfiConverterString.allocationSize(value.`operation`) +
+            FfiConverterOptionalString.allocationSize(value.`outputPath`) +
+            FfiConverterOptionalString.allocationSize(value.`destinationPath`)
+    )
+
+    override fun write(value: TzapRecoveryRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`archivePath`, buf)
+            FfiConverterOptionalString.write(value.`password`, buf)
+            FfiConverterString.write(value.`operation`, buf)
+            FfiConverterOptionalString.write(value.`outputPath`, buf)
+            FfiConverterOptionalString.write(value.`destinationPath`, buf)
+    }
+}
+
+
+
+data class TzapRecoveryResult (
+    var `outputPaths`: List<kotlin.String>,
+    var `restoredEntries`: kotlin.ULong,
+    var `skippedEntries`: kotlin.ULong,
+    var `alreadyClean`: kotlin.Boolean,
+    var `partial`: kotlin.Boolean,
+    var `warnings`: List<kotlin.String>
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTzapRecoveryResult: FfiConverterRustBuffer<TzapRecoveryResult> {
+    override fun read(buf: ByteBuffer): TzapRecoveryResult {
+        return TzapRecoveryResult(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TzapRecoveryResult) = (
+            FfiConverterSequenceString.allocationSize(value.`outputPaths`) +
+            FfiConverterULong.allocationSize(value.`restoredEntries`) +
+            FfiConverterULong.allocationSize(value.`skippedEntries`) +
+            FfiConverterBoolean.allocationSize(value.`alreadyClean`) +
+            FfiConverterBoolean.allocationSize(value.`partial`) +
+            FfiConverterSequenceString.allocationSize(value.`warnings`)
+    )
+
+    override fun write(value: TzapRecoveryResult, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`outputPaths`, buf)
+            FfiConverterULong.write(value.`restoredEntries`, buf)
+            FfiConverterULong.write(value.`skippedEntries`, buf)
+            FfiConverterBoolean.write(value.`alreadyClean`, buf)
+            FfiConverterBoolean.write(value.`partial`, buf)
+            FfiConverterSequenceString.write(value.`warnings`, buf)
+    }
+}
+
+
+
 
 enum class ArchiveEntryKind {
 
@@ -5913,6 +6014,16 @@ public object FfiConverterSequenceTypeQueuedEvent: FfiConverterRustBuffer<List<Q
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzappublicmetadatasummary(
         FfiConverterString.lower(`archivePath`),_status)
+}
+    )
+    }
+
+
+    @Throws(ZmanagerGuiException::class) fun `tzapRecovery`(`request`: TzapRecoveryRequest): TzapRecoveryResult {
+            return FfiConverterTypeTzapRecoveryResult.lift(
+    uniffiRustCallWithError(ZmanagerGuiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_zmanager_ffi_fn_func_tzaprecovery(
+        FfiConverterTypeTzapRecoveryRequest.lower(`request`),_status)
 }
     )
     }

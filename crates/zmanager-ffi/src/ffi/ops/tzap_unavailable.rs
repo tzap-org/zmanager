@@ -4,7 +4,7 @@ use crate::ffi::error::{ERROR_UNSUPPORTED_FORMAT, bridge_error};
 use crate::ffi::types::{
     BridgeSeverity, TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
     TzapCertificateInventoryRequest, TzapCertificateInventoryResult, TzapDocumentSignRequest, TzapDocumentSignResult, TzapDocumentVerifyRequest,
-    TzapDocumentVerifyResult, ZmanagerGuiError,
+    TzapDocumentVerifyResult, TzapRecoveryRequest, TzapRecoveryResult, ZmanagerGuiError,
 };
 
 fn unavailable(operation: &str) -> String {
@@ -131,6 +131,11 @@ pub fn tzapDocumentVerify(request: TzapDocumentVerifyRequest) -> Result<TzapDocu
         .ok_or_else(|| unavailable_verify_error("response missing field: state".to_owned()))?
         .to_owned();
     Ok(TzapDocumentVerifyResult { state })
+}
+
+#[allow(non_snake_case)]
+pub fn tzapRecovery(_request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, ZmanagerGuiError> {
+    Err(unavailable_error("tzapRecovery"))
 }
 
 fn unavailable_verify_error(message: String) -> ZmanagerGuiError {
