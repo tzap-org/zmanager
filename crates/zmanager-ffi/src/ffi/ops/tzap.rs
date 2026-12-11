@@ -1,6 +1,6 @@
 //! TZAP service JSON passthrough endpoints.
 
-use crate::ffi::error::{ERROR_INVALID_REQUEST, ERROR_UNSUPPORTED_FORMAT, bridge_error, existing_archive_path_or_tzap_error, map_tzap_error};
+use crate::ffi::error::{ERROR_INVALID_REQUEST, ERROR_PASSWORD_REQUIRED, ERROR_UNSUPPORTED_FORMAT, bridge_error, existing_archive_path_or_tzap_error, map_tzap_error};
 #[cfg(test)]
 use crate::ffi::types::TzapDocumentPayload;
 use crate::ffi::types::{
@@ -33,7 +33,7 @@ pub fn tzapRecovery(request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, 
                 recipient_private_key: None,
                 recipient_private_key_bytes_list: None,
                 x509_trust: &zmanager_core::engine::tzap::TzapX509TrustOptions { include_official_tzap_root: true, ..Default::default() },
-            }).map_err(|error| map_tzap_error(error.to_string()))?;
+            }).map_err(map_tzap_recovery_error)?;
             let output_paths = report.fixed_volumes.into_iter().map(|volume| volume.path.to_string_lossy().into_owned()).collect::<Vec<_>>();
             Ok(TzapRecoveryResult { restored_entries: output_paths.len() as u64, output_paths, skipped_entries: 0, already_clean: report.already_clean, partial: false, warnings: Vec::new() })
         }
@@ -41,7 +41,7 @@ pub fn tzapRecovery(request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, 
             let destination = request.destination_path.filter(|path| !path.trim().is_empty() && !path.contains("://"))
                 .ok_or_else(|| invalid_recovery_request("Choose an app-controlled recovery folder."))?;
             let report = zmanager_core::engine::tzap::salvage_tzap_extract(archive, &destination, password, Default::default())
-                .map_err(|error| map_tzap_error(error.to_string()))?;
+                .map_err(map_tzap_recovery_error)?;
             if report.failed {
                 return Err(bridge_error("damaged_archive", "No readable files could be recovered.", None, BridgeSeverity::Warning, false));
             }
@@ -60,6 +60,19 @@ pub fn tzapRecovery(request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, 
 
 fn invalid_recovery_request(message: &str) -> ZmanagerGuiError {
     bridge_error(ERROR_INVALID_REQUEST, message, None, BridgeSeverity::Warning, false)
+}
+
+fn map_tzap_recovery_error(error: zmanager_core::engine::tzap::TzapError) -> ZmanagerGuiError {
+    match error {
+        zmanager_core::engine::tzap::TzapError::PasswordRequired => bridge_error(
+            ERROR_PASSWORD_REQUIRED,
+            "TZAP recovery requires the archive password.",
+            Some("Enter the archive password to continue recovery.".to_owned()),
+            BridgeSeverity::Warning,
+            true,
+        ),
+        error => map_tzap_error(error.to_string()),
+    }
 }
 
 /// Calls one of `zmanager_tzap_hosted::tzap_service`'s JSON-passthrough
@@ -344,6 +357,20 @@ pub fn tzap_share_create_json(request_json: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tzap_recovery_maps_missing_password_to_retryable_password_error() {
+        let error = map_tzap_recovery_error(zmanager_core::engine::tzap::TzapError::PasswordRequired);
+        assert!(matches!(
+            error,
+            ZmanagerGuiError::Bridge {
+                code,
+                recovery_hint: Some(_),
+                retryable: true,
+                ..
+            } if code == ERROR_PASSWORD_REQUIRED
+        ));
+    }
 
     #[test]
     fn test_tzap_ffi_missing_paths() {
