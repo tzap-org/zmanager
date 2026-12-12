@@ -29,8 +29,7 @@ pub use ops::tzap::{
     tzap_certificate_inventory_json, tzap_contact_export_json, tzap_contact_import_json, tzap_contact_list_json, tzap_contact_remove_json,
     tzap_device_retire_json, tzap_document_verify_json, tzap_recipient_key_generate_json, tzap_recipient_key_remove_json, tzap_share_create_json,
     tzapAuthCallback, tzapAuthLogin, tzapAuthStatus, tzapCertEnroll, tzapCertificateInventory, tzapDocumentSign, tzapDocumentVerify,
-    tzapPublicMetadataDisplaySummary, tzapPublicMetadataSummary, verifyTzapX509, verifyTzapX509PublicNoKey,
-    tzapRecovery,
+    tzapPublicMetadataDisplaySummary, tzapPublicMetadataSummary, tzapRecovery, verifyTzapX509, verifyTzapX509PublicNoKey,
 };
 pub use types::{
     ArchiveEntry, ArchiveEntryKind, ArchiveFormat, ArchiveJobEvent, ArchiveJobEventKind, ArchiveJobKind, ArchiveJobStatus, ArchiveSessionCloseRequest,

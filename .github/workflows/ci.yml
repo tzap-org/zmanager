@@ -79,9 +79,8 @@ jobs:
         # tools used by optional CLI compatibility tests. They are test
         # oracles only; the shipped binaries do not depend on them at runtime.
         run: |
-          brew install cmake libb2 lz4 xz zstd lzop lrzip ncompress lhasa sevenzip gcab dpkg cdrtools qemu mtools msitools
+          brew install cmake libb2 lz4 xz zstd lzop lrzip ncompress lhasa sevenzip gcab dpkg cdrtools mtools msitools
           command -v lldb
-          command -v qemu-img
           command -v mformat
           command -v mcopy
           command -v wixl

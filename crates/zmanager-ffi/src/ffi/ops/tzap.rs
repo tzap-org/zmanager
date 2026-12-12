@@ -1,12 +1,14 @@
 //! TZAP service JSON passthrough endpoints.
 
-use crate::ffi::error::{ERROR_INVALID_REQUEST, ERROR_PASSWORD_REQUIRED, ERROR_UNSUPPORTED_FORMAT, bridge_error, existing_archive_path_or_tzap_error, map_tzap_error};
+use crate::ffi::error::{
+    ERROR_INVALID_REQUEST, ERROR_PASSWORD_REQUIRED, ERROR_UNSUPPORTED_FORMAT, bridge_error, existing_archive_path_or_tzap_error, map_tzap_error,
+};
 #[cfg(test)]
 use crate::ffi::types::TzapDocumentPayload;
 use crate::ffi::types::{
-    TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
+    BridgeSeverity, TzapAuthCallbackRequest, TzapAuthLoginRequest, TzapAuthLoginResult, TzapAuthStatusRequest, TzapAuthStatusResult, TzapCertEnrollRequest,
     TzapCertificateInventoryRequest, TzapCertificateInventoryResult, TzapDocumentSignRequest, TzapDocumentSignResult, TzapDocumentVerifyRequest,
-    BridgeSeverity, TzapDocumentVerifyResult, TzapRecoveryRequest, TzapRecoveryResult, ZmanagerGuiError,
+    TzapDocumentVerifyResult, TzapRecoveryRequest, TzapRecoveryResult, ZmanagerGuiError,
 };
 use crate::ffi::util::password_ref;
 use std::path::Path;
@@ -21,7 +23,9 @@ pub fn tzapRecovery(request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, 
     let password = password_ref(&request.password);
     match request.operation.as_str() {
         "repair" => {
-            let output = request.output_path.filter(|path| !path.trim().is_empty() && !path.contains("://"))
+            let output = request
+                .output_path
+                .filter(|path| !path.trim().is_empty() && !path.contains("://"))
                 .ok_or_else(|| invalid_recovery_request("Choose an app-controlled .tzap output path."))?;
             if !Path::new(&output).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("tzap")) {
                 return Err(invalid_recovery_request("The repaired archive name must end in .tzap."));
@@ -33,15 +37,25 @@ pub fn tzapRecovery(request: TzapRecoveryRequest) -> Result<TzapRecoveryResult, 
                 recipient_private_key: None,
                 recipient_private_key_bytes_list: None,
                 x509_trust: &zmanager_core::engine::tzap::TzapX509TrustOptions { include_official_tzap_root: true, ..Default::default() },
-            }).map_err(map_tzap_recovery_error)?;
+            })
+            .map_err(map_tzap_recovery_error)?;
             let output_paths = report.fixed_volumes.into_iter().map(|volume| volume.path.to_string_lossy().into_owned()).collect::<Vec<_>>();
-            Ok(TzapRecoveryResult { restored_entries: output_paths.len() as u64, output_paths, skipped_entries: 0, already_clean: report.already_clean, partial: false, warnings: Vec::new() })
+            Ok(TzapRecoveryResult {
+                restored_entries: output_paths.len() as u64,
+                output_paths,
+                skipped_entries: 0,
+                already_clean: report.already_clean,
+                partial: false,
+                warnings: Vec::new(),
+            })
         }
         "salvage" => {
-            let destination = request.destination_path.filter(|path| !path.trim().is_empty() && !path.contains("://"))
+            let destination = request
+                .destination_path
+                .filter(|path| !path.trim().is_empty() && !path.contains("://"))
                 .ok_or_else(|| invalid_recovery_request("Choose an app-controlled recovery folder."))?;
-            let report = zmanager_core::engine::tzap::salvage_tzap_extract(archive, &destination, password, Default::default())
-                .map_err(map_tzap_recovery_error)?;
+            let report =
+                zmanager_core::engine::tzap::salvage_tzap_extract(archive, &destination, password, Default::default()).map_err(map_tzap_recovery_error)?;
             if report.failed {
                 return Err(bridge_error("damaged_archive", "No readable files could be recovered.", None, BridgeSeverity::Warning, false));
             }
