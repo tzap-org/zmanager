@@ -61,9 +61,8 @@ jobs:
       - name: Install Bash on macOS
         if: runner.os == 'macOS'
         run: |
-          brew install bash
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
-          "$(brew --prefix)/bin/bash" --version | head -n 1
+          command -v bash
+          bash --version | head -n 1
 
       - uses: actions/download-artifact@v7
         with:
@@ -89,7 +88,7 @@ jobs:
       - name: Install QEMU bottle on Apple Silicon
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: |
-          brew install qemu
+          brew install --force-bottle qemu
           command -v qemu-img
 
       - name: Check optional QEMU availability on macOS
