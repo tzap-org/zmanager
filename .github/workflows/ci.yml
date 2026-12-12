@@ -86,6 +86,21 @@ jobs:
           command -v wixl
           command -v msiextract
 
+      - name: Install QEMU bottle on Apple Silicon
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: |
+          brew install qemu
+          command -v qemu-img
+
+      - name: Check optional QEMU availability on macOS
+        if: runner.os == 'macOS'
+        run: |
+          if command -v qemu-img >/dev/null 2>&1; then
+            echo "qemu-img is available: $(command -v qemu-img)"
+          else
+            echo "::notice::qemu-img is unavailable; optional virtual disk compatibility tests will be skipped"
+          fi
+
       - name: Force Clang on macOS
         if: runner.os == 'macOS'
         run: |
