@@ -73,7 +73,7 @@ jobs:
         run: bash scripts/prepare-sibling-inputs.sh --mode snapshot --lockfile "$ZMANAGER_BUILD_INPUTS_LOCK"
 
       - name: Install macOS dependencies
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
         # These packages provide third-party fixture creators and comparison
         # tools used by optional CLI compatibility tests. They are test
         # oracles only; the shipped binaries do not depend on them at runtime.
@@ -116,6 +116,17 @@ jobs:
           else
             echo "::notice::qemu-img is unavailable; optional virtual disk compatibility tests will be skipped"
           fi
+
+      - name: Check optional fixture tools on Intel macOS
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: |
+          for tool in lldb cmake gcab dpkg-deb lrzip lzop ncompress lhasa mformat mcopy wixl msiextract; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              echo "$tool is available: $(command -v "$tool")"
+            else
+              echo "::notice::$tool is unavailable; tests that need it will be skipped"
+            fi
+          done
 
       - name: Force Clang on macOS
         if: runner.os == 'macOS'
