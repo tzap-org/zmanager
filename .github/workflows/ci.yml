@@ -91,6 +91,23 @@ jobs:
           brew install --force-bottle qemu
           command -v qemu-img
 
+      - name: Install prebuilt QEMU on Intel macOS
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        continue-on-error: true
+        run: |
+          package_directory="$(mktemp -d)"
+          trap 'rm -rf "$package_directory"' EXIT
+          package_path="$package_directory/MacPorts-2.12.7-15-Sequoia.pkg"
+          curl --fail --location --retry 3 \
+            --output "$package_path" \
+            https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg
+          echo "87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63  $package_path" | shasum -a 256 --check
+          pkgutil --check-signature "$package_path"
+          sudo installer -pkg "$package_path" -target /
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          sudo /opt/local/bin/port -b install qemu
+          /opt/local/bin/qemu-img --version
+
       - name: Check optional QEMU availability on macOS
         if: runner.os == 'macOS'
         run: |
