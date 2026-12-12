@@ -108,9 +108,19 @@ jobs:
           sudo /opt/local/bin/port -b install qemu
           /opt/local/bin/qemu-img --version
 
+      - name: Install lzop binary on Intel macOS
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: |
+          sudo /opt/local/bin/port -b install lzop
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+
       - name: Check optional QEMU availability on macOS
         if: runner.os == 'macOS'
         run: |
+          if [[ -x /opt/local/bin/qemu-img ]]; then
+            echo "/opt/local/bin" >> "$GITHUB_PATH"
+            export PATH="/opt/local/bin:$PATH"
+          fi
           if command -v qemu-img >/dev/null 2>&1; then
             echo "qemu-img is available: $(command -v qemu-img)"
           else
@@ -120,6 +130,7 @@ jobs:
       - name: Check optional fixture tools on Intel macOS
         if: runner.os == 'macOS' && runner.arch == 'X64'
         run: |
+          export PATH="/opt/local/bin:$PATH"
           for tool in lldb cmake gcab dpkg-deb lrzip lzop ncompress lhasa mformat mcopy wixl msiextract; do
             if command -v "$tool" >/dev/null 2>&1; then
               echo "$tool is available: $(command -v "$tool")"
